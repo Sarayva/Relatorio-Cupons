@@ -164,6 +164,14 @@ function getFieldValue(r, fieldType) {
         return buscarCampoTexto(r, ['Descrição', 'Descricao', 'DESCRIÇÃO', 'DESCRICAO', 'Produto', 'PRODUTO', 'NmProduto', 'DescrProduto']);
     }
 
+    if (fieldType === 'codProduto') {
+        return buscarCampoTexto(r, ['Cód', 'Cod', 'CÓD', 'COD', 'Código', 'Codigo', 'CÓDIGO', 'CODIGO', 'CodProduto', 'Cód. Produto', 'Código Produto']);
+    }
+
+    if (fieldType === 'ean') {
+        return buscarCampoTexto(r, ['EAN', 'Ean', 'EAN13', 'CodBarras', 'Código de Barras', 'Codigo de Barras']);
+    }
+
     if (fieldType === 'fabricante') {
         return buscarCampoTexto(r, ['Fabricante', 'FABRICANTE', 'NmFabricante', 'Laboratorio', 'Laboratório']);
     }
@@ -189,6 +197,13 @@ function buscarCampoTexto(r, exactKeys) {
         if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return String(r[k]).trim();
     }
     return '';
+}
+
+// Chave de agrupamento do produto: codigo interno ou, sem ele, o nome.
+// O prefixo evita chave numerica, que mudaria a ordem dos empates no ranking.
+function getChaveProduto(r) {
+    const cod = getFieldValue(r, 'codProduto');
+    return cod ? `cod:${cod}` : getFieldValue(r, 'produto');
 }
 
 // Linha de produto: usa a coluna "Linha" quando a planilha traz;
@@ -470,7 +485,9 @@ function calcularDashboard(records) {
         }
 
         let produto = getFieldValue(r, 'produto');
-        if (produto) gProdutos.add(produto);
+        let codProduto = getFieldValue(r, 'codProduto');
+        let chaveProduto = getChaveProduto(r);
+        if (produto) gProdutos.add(chaveProduto);
 
         let tipoDesc = getFieldValue(r, 'tipoDesconto');
         if (tipoDesc) gTiposDesc.add(tipoDesc);
@@ -480,7 +497,8 @@ function calcularDashboard(records) {
         acumularRecorrencia(recVend, vend, { nr, fData, qtd, loja });
         acumularRecorrencia(recLoja, loja, { nr, fData, qtd, vend });
         if (produto) {
-            acumularRecorrencia(recProd, produto, {
+            acumularRecorrencia(recProd, chaveProduto, {
+                nome: produto, cod: codProduto, ean: getFieldValue(r, 'ean'),
                 nr, fData, qtd, loja,
                 fabricante: getFieldValue(r, 'fabricante'),
                 linha
@@ -582,7 +600,7 @@ function calcularDashboard(records) {
         chartCat: top6Cats.map(c => c.nome),
         chartLinhas: arrLinha.map(l => l.nome),
         chartDias: ordemDias,
-        chartProdutos: top8Prod.map(p => p.nome)
+        chartProdutos: top8Prod.map(p => p.chave)
     };
 
     drawBarChart('chartLojas', top8Lojas.map(l => l.nome.replace(/^\d+\s*-\s*/, '')), top8Lojas.map(l => l.q), top8Lojas.map(l => resolveColorSemaforo((l.q / totCupons) * 100)));
@@ -635,10 +653,10 @@ function calcularDashboard(records) {
 }
 
 // Agrega cupons, dias, quantidade e lojas/vendedores de um item (vendedor, loja ou produto)
-function acumularRecorrencia(map, chave, { nr, fData, qtd, loja, vend, fabricante, linha }) {
+function acumularRecorrencia(map, chave, { nome, cod, ean, nr, fData, qtd, loja, vend, fabricante, linha }) {
     if (!chave) return;
     if (!map[chave]) {
-        map[chave] = { nome: chave, cupons: new Set(), dias: new Set(), qtd: 0, lojas: new Set(), vendedores: new Set(), fabricante: '', linha: '' };
+        map[chave] = { chave, nome: nome || chave, cod: '', ean: '', cupons: new Set(), dias: new Set(), qtd: 0, lojas: new Set(), vendedores: new Set(), fabricante: '', linha: '' };
     }
     const item = map[chave];
     if (nr) item.cupons.add(nr);
@@ -646,6 +664,8 @@ function acumularRecorrencia(map, chave, { nr, fData, qtd, loja, vend, fabricant
     item.qtd += qtd || 0;
     if (loja) item.lojas.add(loja);
     if (vend) item.vendedores.add(vend);
+    if (cod && !item.cod) item.cod = cod;
+    if (ean && !item.ean) item.ean = ean;
     if (fabricante && !item.fabricante) item.fabricante = fabricante;
     if (linha && !item.linha) item.linha = linha;
 }
@@ -653,7 +673,10 @@ function acumularRecorrencia(map, chave, { nr, fData, qtd, loja, vend, fabricant
 // Mais recorrente primeiro: mais dias distintos, depois mais cupons, depois mais itens
 function ordenarRecorrencia(map) {
     return Object.values(map).map(item => ({
+        chave: item.chave,
         nome: item.nome,
+        cod: item.cod,
+        ean: item.ean,
         dias: item.dias.size,
         cupons: item.cupons.size,
         qtd: item.qtd,

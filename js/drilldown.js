@@ -11,7 +11,7 @@ const DIAS_SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
 const DRILL_CONFIG = {
     chartLojas: { campo: c => c.loja, visao: 'cupons', titulo: k => `Cupons da loja ${k}` },
     chartVend: { campo: c => c.vend, visao: 'cupons', titulo: k => `Cupons de ${k}` },
-    chartProdutos: { campo: c => c.produto, visao: 'cupons', titulo: k => `Cupons com ${k}` },
+    chartProdutos: { campo: c => c.chaveProduto, visao: 'cupons', titulo: (k, itens) => `Cupons com ${itens.length ? itens[0].produto : k}` },
     chartCat: { campo: c => c.cat, visao: 'produtos', titulo: k => `Produtos da categoria ${k}` },
     chartLinhas: { campo: c => c.linha, visao: 'produtos', titulo: k => `Produtos da linha ${k}` },
     chartDias: { campo: c => c.dia, visao: 'produtos', titulo: k => `Produtos comprados com desconto — ${k}` }
@@ -31,6 +31,7 @@ function derivarCampos(r) {
         data,
         dia: data ? DIAS_SEMANA[data.getDay()] : '',
         produto: getFieldValue(r, 'produto'),
+        chaveProduto: getChaveProduto(r),
         fabricante: getFieldValue(r, 'fabricante'),
         qtd: qtdRaw !== null ? parseStrToNum(qtdRaw) : null
     };
@@ -50,7 +51,7 @@ function abrirDetalhe(ctxId, indice) {
         conteudo = montarVisaoProdutos(itens);
     }
 
-    document.getElementById('drill-title').innerText = cfg.titulo(chave);
+    document.getElementById('drill-title').innerText = cfg.titulo(chave, itens);
     document.getElementById('drill-sub').innerText = conteudo.resumo;
     document.getElementById('drill-thead').innerHTML = conteudo.thead;
     document.getElementById('drill-tbody').innerHTML = conteudo.tbody;
@@ -100,8 +101,8 @@ function montarVisaoProdutos(itens) {
     const produtos = {};
     itens.forEach(c => {
         if (!c.produto) return;
-        if (!produtos[c.produto]) produtos[c.produto] = { nome: c.produto, fabricante: c.fabricante, linha: c.linha, cupons: new Set(), qtd: 0, lojas: new Set() };
-        const p = produtos[c.produto];
+        if (!produtos[c.chaveProduto]) produtos[c.chaveProduto] = { nome: c.produto, fabricante: c.fabricante, linha: c.linha, cupons: new Set(), qtd: 0, lojas: new Set() };
+        const p = produtos[c.chaveProduto];
         p.cupons.add(`${c.loja}|${c.cupom}`);
         p.qtd += c.qtd || 0;
         p.lojas.add(c.loja.replace(/^\d+\s*-\s*/, ''));

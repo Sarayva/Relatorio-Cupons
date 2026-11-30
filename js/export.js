@@ -297,9 +297,10 @@ async function exportarExcelProfissional() {
 
         if (recorrencia.produtos.length) {
             addSheetTabela('Por Produto',
-                ['Posição', 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
-                recorrencia.produtos.map((p, idx) => [idx + 1, p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
-                { 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0' });
+                ['Posição', 'Cód. Interno', 'EAN', 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
+                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, p.ean, p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
+                // EAN como texto: evita notacao cientifica no Excel
+                { 2: '@', 3: '@', 7: '#,##0', 8: '#,##0', 9: '#,##0', 10: '#,##0' });
         }
 
         addSheetTabela('Recorrência Vendedores',
