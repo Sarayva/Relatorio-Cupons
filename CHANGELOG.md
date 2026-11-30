@@ -6,6 +6,12 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.2.2] - 2026-11-30
+
+### Corrigido
+- Coluna "EAN" saía vazia na aba "Por Produto" quando a planilha não traz
+  esse dado. Agora ela só aparece quando há EAN.
+
 ## [1.2.1] - 2026-11-30
 
 ### Corrigido
