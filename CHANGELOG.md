@@ -6,6 +6,22 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.2.0] - 2026-11-30
+
+### Adicionado
+- Suporte à planilha "Tipo de desconto": itens, produtos, recorrência no
+  período e abas correspondentes no Excel.
+- Detalhe de cupons e produtos ao clicar nos gráficos da Visão Geral.
+- Colunas "Cód. Interno" e "EAN" na aba "Por Produto" do Excel.
+- Execução em Docker.
+
+### Alterado
+- Indicadores em R$ ficam ocultos por padrão (`js/config.js`).
+- Produtos passam a ser agrupados pelo código interno; sem ele, pelo nome.
+
+### Corrigido
+- Comparativo mensal entre 2 planilhas não abria.
+
 ## [1.1.0] - 2026-09-28
 
 ### Adicionado

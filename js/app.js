@@ -6,6 +6,7 @@ let isDarkTheme = true;
 let GLOBAL_RECORDS = [];
 let GLOBAL_EXPORT_DATA = {};
 let chartsObj = {};
+let DRILL_KEYS = {};
 let tempDualFileA = null;
 
 Chart.register(ChartDataLabels);
@@ -13,12 +14,14 @@ Chart.defaults.font.family = "'Inter', sans-serif";
 
 document.addEventListener('DOMContentLoaded', () => {
     renderAppVersion();
+    aplicarConfigValores();
     initThemeToggle();
     initBrandHomeNav();
     initTabSwitching();
     initFileInputs();
     initDragAndDrop();
     initCopySummary();
+    initDrilldown();
 });
 
 function initThemeToggle() {

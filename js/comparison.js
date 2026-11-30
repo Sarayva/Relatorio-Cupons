@@ -152,7 +152,7 @@ function agruparPorSemanas(records) {
         let loja = STORE_MAP[codF] ? STORE_MAP[codF] : `Loja ${codF || r.CodFilial || 'N/A'}`;
         let vend = getFieldValue(r, 'vendedor');
         let cat = getFieldValue(r, 'categoria');
-        let linha = classificaLinha(cat);
+        let linha = getLinha(r);
 
         if (!sem.lojas[loja]) sem.lojas[loja] = new Set();
         if (nr) sem.lojas[loja].add(nr);
@@ -401,7 +401,7 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
             let loja = STORE_MAP[codF] ? STORE_MAP[codF] : `Loja ${codF || r.CodFilial || 'N/A'}`;
             let vend = getFieldValue(r, 'vendedor');
             let cat = getFieldValue(r, 'categoria');
-            let linha = classificaLinha(cat);
+            let linha = getLinha(r);
 
             if (!targetMap.lojas[loja]) targetMap.lojas[loja] = new Set();
             if (nr) targetMap.lojas[loja].add(nr);
@@ -495,10 +495,10 @@ function renderComparativoDashboard(compMultiRes) {
             <tr>
                 <td><strong>📅 ${ev.semana}</strong></td>
                 <td><strong>${ev.cupons.toLocaleString('pt-BR')}</strong> cupons</td>
-                <td>R$ ${ev.vendaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td style="color: var(--color-red);">R$ ${ev.descontoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                <td style="color: var(--color-red);">${formatPctBR(ev.pctDesc)}</td>
-                <td style="color: var(--color-green);">R$ ${ev.margemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td class="valor-only">R$ ${ev.vendaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td class="valor-only" style="color: var(--color-red);">R$ ${ev.descontoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td class="valor-only" style="color: var(--color-red);">${formatPctBR(ev.pctDesc)}</td>
+                <td class="valor-only" style="color: var(--color-green);">R$ ${ev.margemTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td>
                     <span class="delta-badge ${ev.deltaPrev > 0 ? 'red' : ev.deltaPrev < 0 ? 'green' : 'neutral'}">
                         ${ev.deltaPrev !== 0 ? formatDeltaPct(ev.deltaPrev) : '-'}
@@ -586,7 +586,7 @@ function renderComparativoDashboard(compMultiRes) {
 
     // Gráfico Vendedores
     const top10Vend = compMultiRes.vendedores.slice(0, 10);
-    const vendLabels = top10Vend.map(v => v.vend);
+    const vendLabels = top10Vend.map(v => semCodigo(v.vend));
     const vendValuesMap = {};
     semanas.forEach(s => {
         vendValuesMap[s] = top10Vend.map(v => v.porSemana[s] || 0);
