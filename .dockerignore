@@ -1,0 +1,6 @@
+.git
+tmp
+__pycache__
+*.xls
+*.xlsx
+*.code-workspace
