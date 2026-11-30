@@ -6,6 +6,7 @@ let isDarkTheme = true;
 let GLOBAL_RECORDS = [];
 let GLOBAL_EXPORT_DATA = {};
 let chartsObj = {};
+let DRILL_KEYS = {};
 let tempDualFileA = null;
 
 Chart.register(ChartDataLabels);
@@ -20,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initFileInputs();
     initDragAndDrop();
     initCopySummary();
+    initDrilldown();
 });
 
 function initThemeToggle() {

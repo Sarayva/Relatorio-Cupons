@@ -289,6 +289,37 @@ function drawBarChart(ctxId, labels, data, colors, isHorizontal = true, labelOpt
         }
     });
 
+    ativarCliqueDetalhe(ctxId, isHorizontal);
+}
+
+// Clique abre o detalhe da barra (drilldown.js). Vale qualquer ponto da faixa da barra,
+// inclusive o nome no eixo. Usa onclick/onmousemove (propriedade) no canvas para nao
+// acumular listeners quando o grafico e redesenhado (troca de tema, nova planilha).
+function ativarCliqueDetalhe(ctxId, isHorizontal) {
+    const chart = chartsObj[ctxId];
+    const canvas = chart.canvas;
+    const clicavel = typeof abrirDetalhe === 'function' && DRILL_KEYS[ctxId];
+    if (!clicavel) {
+        canvas.onclick = null;
+        canvas.onmousemove = null;
+        return;
+    }
+
+    const barraNoEvento = evt => {
+        const c = chartsObj[ctxId];
+        if (!c) return null;
+        const barra = c.getElementsAtEventForMode(evt, 'index', { intersect: false, axis: isHorizontal ? 'y' : 'x', includeInvisible: true }, true)[0];
+        // So conta barras com valor (ex.: Domingo sem cupons nao abre)
+        return barra && c.data.datasets[0].data[barra.index] > 0 ? barra : null;
+    };
+
+    canvas.onclick = evt => {
+        const barra = barraNoEvento(evt);
+        if (barra) abrirDetalhe(ctxId, barra.index);
+    };
+    canvas.onmousemove = evt => {
+        canvas.style.cursor = barraNoEvento(evt) ? 'pointer' : 'default';
+    };
 }
 
 function drawFinChart(ctxId, labels, dsInfo) {
@@ -542,6 +573,17 @@ function calcularDashboard(records) {
     const top6Cats = arrCats.slice(0, 6);
     const ordemDias = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
     const top8Prod = recorrencia.produtos.slice().sort((a, b) => b.cupons - a.cupons || b.qtd - a.qtd).slice(0, 8);
+
+    // Valor completo de cada barra (os rotulos dos graficos sao cortados/sem codigo),
+    // usado pelo detalhe ao clicar (drilldown.js)
+    DRILL_KEYS = {
+        chartLojas: top8Lojas.map(l => l.nome),
+        chartVend: top8Vend.map(v => v.nome),
+        chartCat: top6Cats.map(c => c.nome),
+        chartLinhas: arrLinha.map(l => l.nome),
+        chartDias: ordemDias,
+        chartProdutos: top8Prod.map(p => p.nome)
+    };
 
     drawBarChart('chartLojas', top8Lojas.map(l => l.nome.replace(/^\d+\s*-\s*/, '')), top8Lojas.map(l => l.q), top8Lojas.map(l => resolveColorSemaforo((l.q / totCupons) * 100)));
 

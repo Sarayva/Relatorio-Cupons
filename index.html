@@ -911,6 +911,60 @@
             color: var(--text-muted);
             margin-top: 0.15rem;
         }
+
+        /* --- DETALHE AO CLICAR NUM GRÁFICO --- */
+        .drill-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .drill-box {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            width: min(1100px, 100%);
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .drill-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+            padding: 1.25rem 1.25rem 0.75rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .drill-head h3 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 0.25rem;
+        }
+
+        .drill-close {
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-main);
+            font-size: 1rem;
+            padding: 0.3rem 0.65rem;
+            cursor: pointer;
+        }
+
+        .drill-body {
+            overflow-y: auto;
+            padding: 0 1.25rem 1.25rem;
+        }
     </style>
 </head>
 
@@ -1266,12 +1320,32 @@
         </main>
     </div>
 
+    <!-- DETALHE AO CLICAR NUM GRÁFICO (js/drilldown.js) -->
+    <div id="drill-modal" class="drill-overlay hidden">
+        <div class="drill-box" role="dialog" aria-modal="true" aria-labelledby="drill-title">
+            <div class="drill-head">
+                <div>
+                    <h3 id="drill-title"></h3>
+                    <span id="drill-sub" class="rec-legenda"></span>
+                </div>
+                <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
+            </div>
+            <div class="drill-body">
+                <table class="comp-table rec-table">
+                    <thead id="drill-thead"></thead>
+                    <tbody id="drill-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- MÓDULOS JAVASCRIPT SEPARADOS POR TELA -->
     <script src="js/version.js"></script>
     <script src="js/config.js"></script>
     <script src="js/overview.js"></script>
     <script src="js/comparison.js"></script>
     <script src="js/export.js"></script>
+    <script src="js/drilldown.js"></script>
     <script src="js/app.js"></script>
 </body>
 
