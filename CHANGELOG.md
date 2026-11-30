@@ -6,6 +6,12 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.2.1] - 2026-11-30
+
+### Corrigido
+- Produto, código e quantidade não eram lidos no relatório "Vendas e
+  descontos por período", e o detalhe dos gráficos abria vazio.
+
 ## [1.2.0] - 2026-11-30
 
 ### Adicionado
