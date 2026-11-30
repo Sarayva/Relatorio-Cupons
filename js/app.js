@@ -13,6 +13,7 @@ Chart.defaults.font.family = "'Inter', sans-serif";
 
 document.addEventListener('DOMContentLoaded', () => {
     renderAppVersion();
+    aplicarConfigValores();
     initThemeToggle();
     initBrandHomeNav();
     initTabSwitching();

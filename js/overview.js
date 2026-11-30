@@ -35,6 +35,11 @@ const CORES_LINHA = {
     "OUTROS": "#888780"
 };
 
+// Cor da linha: nome exato, ou o grupo equivalente ("RX - ETICO" -> RX, "FRALDAS" -> FRALDA)
+function getCorLinha(nome) {
+    return CORES_LINHA[nome] || CORES_LINHA[classificaLinha(nome)] || CORES_LINHA.OUTROS;
+}
+
 function getFieldValue(r, fieldType) {
     if (!r) return '';
 
@@ -101,13 +106,14 @@ function getFieldValue(r, fieldType) {
     }
 
     if (fieldType === 'venda') {
-        const exactKeys = ['VlrVenda', 'VLRVENDA', 'Venda', 'VENDA', 'ValorVenda', 'Valor Venda', 'TotalVenda', 'VLR_VENDA'];
+        const exactKeys = ['VlrVenda', 'VLRVENDA', 'Venda', 'VENDA', 'ValorVenda', 'Valor Venda', 'Valor venda', 'TotalVenda', 'VLR_VENDA'];
         for (let k of exactKeys) {
             if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return r[k];
         }
         for (let k in r) {
             let kUpper = k.toUpperCase();
-            if (kUpper.includes('VENDA') && r[k]) return r[k];
+            // "Qtd vendida" e quantidade, nao valor em R$
+            if (kUpper.includes('VENDA') && !kUpper.includes('QTD') && !kUpper.includes('VENDID') && r[k]) return r[k];
         }
         return 0;
     }
@@ -119,7 +125,8 @@ function getFieldValue(r, fieldType) {
         }
         for (let k in r) {
             let kUpper = k.toUpperCase();
-            if (kUpper.includes('DESC') && r[k]) return r[k];
+            // "Descrição" (produto) e "Tipo desconto" (texto) nao sao valores de desconto
+            if (kUpper.includes('DESC') && !kUpper.includes('DESCRI') && !kUpper.includes('TIPO') && r[k]) return r[k];
         }
         return 0;
     }
@@ -148,7 +155,52 @@ function getFieldValue(r, fieldType) {
         return 0;
     }
 
+    // Campos do formato "Consulta de Preço › Tipo de desconto"
+    if (fieldType === 'linha') {
+        return buscarCampoTexto(r, ['Linha', 'LINHA', 'NmLinha', 'Linha Produto']);
+    }
+
+    if (fieldType === 'produto') {
+        return buscarCampoTexto(r, ['Descrição', 'Descricao', 'DESCRIÇÃO', 'DESCRICAO', 'Produto', 'PRODUTO', 'NmProduto', 'DescrProduto']);
+    }
+
+    if (fieldType === 'fabricante') {
+        return buscarCampoTexto(r, ['Fabricante', 'FABRICANTE', 'NmFabricante', 'Laboratorio', 'Laboratório']);
+    }
+
+    if (fieldType === 'tipoDesconto') {
+        return buscarCampoTexto(r, ['Tipo desconto', 'Tipo Desconto', 'TIPO DESCONTO', 'TipoDesconto']);
+    }
+
+    if (fieldType === 'qtd') {
+        const exactKeys = ['Qtd vendida', 'Qtd Vendida', 'QTD VENDIDA', 'QtdVendida', 'Quantidade', 'QUANTIDADE', 'Qtd', 'QTD'];
+        for (let k of exactKeys) {
+            if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return r[k];
+        }
+        return null;
+    }
+
     return r[fieldType];
+}
+
+// Retorna o texto da primeira coluna encontrada, ou '' quando a planilha nao tem a coluna
+function buscarCampoTexto(r, exactKeys) {
+    for (let k of exactKeys) {
+        if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return String(r[k]).trim();
+    }
+    return '';
+}
+
+// Linha de produto: usa a coluna "Linha" quando a planilha traz;
+// senao deduz pela categoria (formato antigo)
+function getLinha(r) {
+    const linha = getFieldValue(r, 'linha');
+    return linha ? linha.toUpperCase() : classificaLinha(getFieldValue(r, 'categoria'));
+}
+
+// "123 – FULANO DE TAL" -> "FULANO DE TAL" (para rotulos de grafico)
+function semCodigo(nome) {
+    return String(nome || '').replace(/^\s*\d+\s*[–—-]\s*/, '');
 }
 
 function classificaLinha(cat) {
@@ -236,6 +288,7 @@ function drawBarChart(ctxId, labels, data, colors, isHorizontal = true, labelOpt
             }
         }
     });
+
 }
 
 function drawFinChart(ctxId, labels, dsInfo) {
@@ -322,6 +375,16 @@ function calcularDashboard(records) {
     let financeiroLoja = {};
     let datasColetadas = [];
 
+    // Quantidade, produtos e recorrência (formato "Tipo de desconto")
+    let sumQtd = 0;
+    let temQtd = false;
+    let gProdutos = new Set();
+    let gDatas = new Set();
+    let gTiposDesc = new Set();
+    const recVend = {};
+    const recLoja = {};
+    const recProd = {};
+
     records.forEach(r => {
         let nr = getFieldValue(r, 'cupom');
         if (nr) gCupons.add(nr);
@@ -334,7 +397,7 @@ function calcularDashboard(records) {
         gVend.add(vend);
 
         let cat = getFieldValue(r, 'categoria');
-        let linha = classificaLinha(cat);
+        let linha = getLinha(r);
 
         let dataRaw = getFieldValue(r, 'data');
         let dia = null;
@@ -365,6 +428,32 @@ function calcularDashboard(records) {
             if (!pDia[dia]) pDia[dia] = { cupons: new Set(), datas: new Set() };
             if (nr) pDia[dia].cupons.add(nr);
             pDia[dia].datas.add(fData);
+        }
+
+        let qtdRaw = getFieldValue(r, 'qtd');
+        let qtd = 0;
+        if (qtdRaw !== null) {
+            temQtd = true;
+            qtd = parseStrToNum(qtdRaw);
+            sumQtd += qtd;
+        }
+
+        let produto = getFieldValue(r, 'produto');
+        if (produto) gProdutos.add(produto);
+
+        let tipoDesc = getFieldValue(r, 'tipoDesconto');
+        if (tipoDesc) gTiposDesc.add(tipoDesc);
+
+        if (fData) gDatas.add(fData);
+
+        acumularRecorrencia(recVend, vend, { nr, fData, qtd, loja });
+        acumularRecorrencia(recLoja, loja, { nr, fData, qtd, vend });
+        if (produto) {
+            acumularRecorrencia(recProd, produto, {
+                nr, fData, qtd, loja,
+                fabricante: getFieldValue(r, 'fabricante'),
+                linha
+            });
         }
 
         let vVenda = parseStrToNum(getFieldValue(r, 'venda'));
@@ -415,6 +504,20 @@ function calcularDashboard(records) {
     document.getElementById('kpi-pct-desc').innerText = countPct ? (sumPctDesc / countPct).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '0,0%';
     document.getElementById('kpi-margem').innerText = fmtBL.format(sumMargem);
 
+    const fmtNum = (v, dec = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    document.getElementById('kpi-itens').innerText = temQtd ? fmtNum(sumQtd) : '—';
+    document.getElementById('kpi-produtos').innerText = gProdutos.size ? fmtNum(gProdutos.size) : '—';
+    document.getElementById('kpi-itens-cupom').innerText = (temQtd && gCupons.size) ? fmtNum(sumQtd / gCupons.size, 1) : '—';
+
+    const totalDias = gDatas.size;
+    const recorrencia = {
+        totalDias,
+        vendedores: ordenarRecorrencia(recVend),
+        lojas: ordenarRecorrencia(recLoja),
+        produtos: ordenarRecorrencia(recProd)
+    };
+    renderRecorrencia(recorrencia);
+
     const arrLojas = Object.entries(pLoja).map(([nome, set]) => ({ nome, q: set.size })).sort((a, b) => b.q - a.q);
     const arrVend = Object.entries(pVend).map(([nome, set]) => ({ nome, q: set.size })).sort((a, b) => b.q - a.q);
     const arrCats = Object.entries(pCat).map(([nome, set]) => ({ nome, q: set.size })).sort((a, b) => b.q - a.q);
@@ -435,17 +538,21 @@ function calcularDashboard(records) {
     });
 
     const top8Lojas = arrLojas.slice(0, 8);
+    const top8Vend = arrVend.slice(0, 8);
+    const top6Cats = arrCats.slice(0, 6);
+    const ordemDias = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+    const top8Prod = recorrencia.produtos.slice().sort((a, b) => b.cupons - a.cupons || b.qtd - a.qtd).slice(0, 8);
+
     drawBarChart('chartLojas', top8Lojas.map(l => l.nome.replace(/^\d+\s*-\s*/, '')), top8Lojas.map(l => l.q), top8Lojas.map(l => resolveColorSemaforo((l.q / totCupons) * 100)));
 
-    const top8Vend = arrVend.slice(0, 8);
-    drawBarChart('chartVend', top8Vend.map(v => v.nome), top8Vend.map(v => v.q), '#378ADD');
+    drawBarChart('chartVend', top8Vend.map(v => semCodigo(v.nome)), top8Vend.map(v => v.q), '#378ADD');
 
-    const top6Cats = arrCats.slice(0, 6);
     drawBarChart('chartCat', top6Cats.map(c => c.nome.substring(0, 20)), top6Cats.map(c => c.q), '#0078d4');
 
-    drawBarChart('chartLinhas', arrLinha.map(l => l.nome), arrLinha.map(l => l.q), arrLinha.map(l => CORES_LINHA[l.nome] || '#888780'));
+    drawBarChart('chartLinhas', arrLinha.map(l => l.nome), arrLinha.map(l => l.q), arrLinha.map(l => getCorLinha(l.nome)));
 
-    const ordemDias = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+    drawBarChart('chartProdutos', top8Prod.map(p => p.nome.substring(0, 28)), top8Prod.map(p => p.cupons), '#0078d4');
+
     const diaData = ordemDias.map(d => {
         let obj = pDia[d];
         let media = 0;
@@ -461,22 +568,124 @@ function calcularDashboard(records) {
     const dsMargem = finLojasTop.map(n => (financeiroLoja[n]?.margem || 0));
     const dsDesc = finLojasTop.map(n => (financeiroLoja[n]?.desc || 0));
 
-    drawFinChart('chartFin', finLojasTop.map(n => n.replace(/^\d+\s*-\s*/, '')), [
-        { label: 'Vendido', data: dsVenda, backgroundColor: '#378ADD', borderRadius: 4 },
-        { label: 'Margem', data: dsMargem, backgroundColor: '#1D9E75', borderRadius: 4 },
-        { label: 'Desconto', data: dsDesc, backgroundColor: '#C0392B', borderRadius: 4 }
-    ]);
+    // Grafico financeiro so e desenhado quando os valores estao ligados (config.js)
+    if (APP_CONFIG.mostrarValores) {
+        drawFinChart('chartFin', finLojasTop.map(n => n.replace(/^\d+\s*-\s*/, '')), [
+            { label: 'Vendido', data: dsVenda, backgroundColor: '#378ADD', borderRadius: 4 },
+            { label: 'Margem', data: dsMargem, backgroundColor: '#1D9E75', borderRadius: 4 },
+            { label: 'Desconto', data: dsDesc, backgroundColor: '#C0392B', borderRadius: 4 }
+        ]);
+    } else if (chartsObj.chartFin) {
+        chartsObj.chartFin.destroy();
+        delete chartsObj.chartFin;
+    }
+
+    const kpisQtd = { temQtd, sumQtd, totalProdutos: gProdutos.size };
+    const tiposDesconto = Array.from(gTiposDesc);
 
     gerarResumoExecutivo({
         totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc,
-        arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto
+        arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto,
+        kpisQtd, tiposDesconto, recorrencia
     });
 
-    GLOBAL_EXPORT_DATA = { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja };
+    GLOBAL_EXPORT_DATA = { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto };
+}
+
+// Agrega cupons, dias, quantidade e lojas/vendedores de um item (vendedor, loja ou produto)
+function acumularRecorrencia(map, chave, { nr, fData, qtd, loja, vend, fabricante, linha }) {
+    if (!chave) return;
+    if (!map[chave]) {
+        map[chave] = { nome: chave, cupons: new Set(), dias: new Set(), qtd: 0, lojas: new Set(), vendedores: new Set(), fabricante: '', linha: '' };
+    }
+    const item = map[chave];
+    if (nr) item.cupons.add(nr);
+    if (fData) item.dias.add(fData);
+    item.qtd += qtd || 0;
+    if (loja) item.lojas.add(loja);
+    if (vend) item.vendedores.add(vend);
+    if (fabricante && !item.fabricante) item.fabricante = fabricante;
+    if (linha && !item.linha) item.linha = linha;
+}
+
+// Mais recorrente primeiro: mais dias distintos, depois mais cupons, depois mais itens
+function ordenarRecorrencia(map) {
+    return Object.values(map).map(item => ({
+        nome: item.nome,
+        dias: item.dias.size,
+        cupons: item.cupons.size,
+        qtd: item.qtd,
+        lojas: Array.from(item.lojas),
+        vendedores: Array.from(item.vendedores),
+        fabricante: item.fabricante,
+        linha: item.linha
+    })).sort((a, b) => b.dias - a.dias || b.cupons - a.cupons || b.qtd - a.qtd);
+}
+
+function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Recorrente = apareceu em 2+ dias e em pelo menos metade dos dias do periodo
+function isRecorrente(item, totalDias) {
+    return item.dias >= 2 && totalDias > 0 && item.dias / totalDias >= 0.5;
+}
+
+const RECORRENCIA_LIMITE_LINHAS = 10;
+
+function renderRecorrencia({ totalDias, vendedores, lojas, produtos }) {
+    const nomeLoja = l => l.replace(/^\d+\s*-\s*/, '');
+    const resumirLista = (lista, fmt, rotuloPlural) =>
+        lista.length <= 2 ? lista.map(fmt).join(', ') : `${lista.length} ${rotuloPlural}`;
+
+    const celulaDias = item => {
+        const txt = `${item.dias}/${totalDias} dias`;
+        return isRecorrente(item, totalDias)
+            ? `<span class="delta-badge red" title="Recorrente">🔁 ${txt}</span>`
+            : txt;
+    };
+
+    const preencher = (tbodyId, lista, colunas) => {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        if (!lista.length) {
+            tbody.innerHTML = `<tr><td colspan="4" style="color: var(--text-muted);">Sem dados nesta planilha.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = lista.slice(0, RECORRENCIA_LIMITE_LINHAS).map(item => `
+            <tr>${colunas.map(fn => `<td>${fn(item)}</td>`).join('')}</tr>
+        `).join('');
+    };
+
+    preencher('tbody-rec-vendedores', vendedores, [
+        v => `<strong>${escapeHtml(v.nome)}</strong>`,
+        celulaDias,
+        v => v.cupons.toLocaleString('pt-BR'),
+        v => escapeHtml(resumirLista(v.lojas, nomeLoja, 'lojas'))
+    ]);
+
+    preencher('tbody-rec-lojas', lojas, [
+        l => `<strong>${escapeHtml(l.nome)}</strong>`,
+        celulaDias,
+        l => l.cupons.toLocaleString('pt-BR'),
+        l => l.vendedores.length.toLocaleString('pt-BR')
+    ]);
+
+    preencher('tbody-rec-produtos', produtos, [
+        p => `<strong>${escapeHtml(p.nome)}</strong><div class="rec-sub">${escapeHtml([p.fabricante, p.linha].filter(Boolean).join(' · '))}</div>`,
+        celulaDias,
+        p => `${p.cupons.toLocaleString('pt-BR')} / ${p.qtd.toLocaleString('pt-BR')}`,
+        p => escapeHtml(resumirLista(p.lojas, nomeLoja, 'lojas'))
+    ]);
+
+    const legenda = document.getElementById('rec-legenda');
+    if (legenda) {
+        legenda.innerText = `${totalDias} dia(s) com desconto no período. 🔁 = apareceu em 2 ou mais dias e em pelo menos metade dos dias.`;
+    }
 }
 
 function gerarResumoExecutivo(dados) {
-    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto } = dados;
+    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto, kpisQtd, tiposDesconto, recorrencia } = dados;
 
     const mediaLojas = totCupons / (gLojas.size || 1);
     const lojasAlerta = arrLojas.filter(l => l.q > mediaLojas * 1.3);
@@ -490,15 +699,34 @@ function gerarResumoExecutivo(dados) {
     let diaCritico = { n: 'N/A', v: 0 };
     diaData.forEach(d => { if (d.v > diaCritico.v) diaCritico = d; });
 
+    const textoVolume = APP_CONFIG.mostrarValores
+        ? `Foram emitidos <strong>${totCupons.toLocaleString('pt-BR')} cupons únicos</strong> na rede, gerando <strong>${fmtBL.format(sumVendido)}</strong> em vendas brutas com <strong>${fmtBL.format(sumDesc)}</strong> em descontos (${pctMédioDesc}% médio).`
+        : `Foram emitidos <strong>${totCupons.toLocaleString('pt-BR')} cupons únicos</strong> na rede` +
+          (kpisQtd.temQtd ? `, com <strong>${kpisQtd.sumQtd.toLocaleString('pt-BR')} itens</strong>` : '') +
+          (kpisQtd.totalProdutos ? ` de <strong>${kpisQtd.totalProdutos.toLocaleString('pt-BR')} produtos</strong> diferentes` : '') + '.';
+
+    const prodTop = recorrencia.produtos[0];
+    const textoProduto = prodTop
+        ? `<strong>${escapeHtml(prodTop.nome)}</strong> saiu com desconto em <strong>${prodTop.cupons} cupom(ns)</strong>, em ${prodTop.dias} de ${recorrencia.totalDias} dia(s) e ${prodTop.lojas.length} loja(s).`
+        : 'Planilha sem coluna de produto.';
+
+    const blocoTipo = tiposDesconto.length
+        ? `<span style="margin-left: 1.5rem;">🏷️ <strong>Tipo de desconto:</strong> ${escapeHtml(tiposDesconto.join(', '))}</span>`
+        : '';
+
+    const parecer = APP_CONFIG.mostrarValores
+        ? `Recomenda-se realizar a auditoria operacional prioritária nas lojas com concentração superior a 10% e revisar as diretrizes de desconto da linha <strong>${linhaTop.nome}</strong> para preservar a margem líquida de <strong>${fmtBL.format(sumMargem)}</strong>.`
+        : `Recomenda-se realizar a auditoria operacional prioritária nas lojas com concentração superior a 10%, alinhar com a supervisão os vendedores recorrentes e revisar as diretrizes de desconto da linha <strong>${linhaTop.nome}</strong>.`;
+
     const html = `
         <div class="summary-period-bar">
-            <span>📅</span> <span><strong>Período Analisado:</strong> ${periodoTexto || 'Não especificado'}</span>
+            <span>📅</span> <span><strong>Período Analisado:</strong> ${periodoTexto || 'Não especificado'}</span>${blocoTipo}
         </div>
         <div class="summary-grid">
             <div class="summary-item">
                 <div class="summary-item-header">📊 Volume Geral</div>
                 <div class="summary-item-text">
-                    Foram emitidos <strong>${totCupons.toLocaleString('pt-BR')} cupons únicos</strong> na rede, gerando <strong>${fmtBL.format(sumVendido)}</strong> em vendas brutas com <strong>${fmtBL.format(sumDesc)}</strong> em descontos (${pctMédioDesc}% médio).
+                    ${textoVolume}
                 </div>
             </div>
             <div class="summary-item">
@@ -510,7 +738,7 @@ function gerarResumoExecutivo(dados) {
             <div class="summary-item">
                 <div class="summary-item-header">👨‍💼 Vendedores em Destaque</div>
                 <div class="summary-item-text">
-                    ${vendAlerta.length ? `Vendedores com concessão acima de 50% da média: <span class="summary-item-highlight">${vendAlerta.slice(0, 3).map(v => v.nome).join(', ')}</span>.` : 'Emissão por vendedores mantida dentro dos padrões.'}
+                    ${vendAlerta.length ? `Vendedores com concessão acima de 50% da média: <span class="summary-item-highlight">${vendAlerta.slice(0, 3).map(v => semCodigo(v.nome)).join(', ')}</span>.` : 'Emissão por vendedores mantida dentro dos padrões.'}
                 </div>
             </div>
             <div class="summary-item">
@@ -525,11 +753,17 @@ function gerarResumoExecutivo(dados) {
                     O dia da semana com maior média de emissão foi <strong>${diaCritico.n}</strong> com média de <strong>${diaCritico.v.toFixed(1)} cupons/dia</strong>.
                 </div>
             </div>
+            <div class="summary-item">
+                <div class="summary-item-header">💊 Produto Mais Recorrente</div>
+                <div class="summary-item-text">
+                    ${textoProduto}
+                </div>
+            </div>
         </div>
         <div class="summary-exec-box">
             <div class="summary-exec-title">💡 Parecer Gerencial FarmaPaulo</div>
             <div class="summary-exec-desc">
-                Recomenda-se realizar a auditoria operacional prioritária nas lojas com concentração superior a 10% e revisar as diretrizes de desconto da linha <strong>${linhaTop.nome}</strong> para preservar a margem líquida de <strong>${fmtBL.format(sumMargem)}</strong>.
+                ${parecer}
             </div>
         </div>
     `;

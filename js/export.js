@@ -5,22 +5,11 @@
 function obterIdentificadorSemana(records) {
     if (!records || !records.length) return 'atual';
 
+    // Usa a mesma deteccao de coluna de data da tela ("DataVenda", "Data", ...)
     let datasValidas = [];
     for (let r of records) {
-        if (r.DataVenda) {
-            let strDate = String(r.DataVenda).trim().split(' ')[0];
-            let parts = strDate.split('/');
-            if (parts.length === 3) {
-                let d = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
-                if (!isNaN(d.getTime())) datasValidas.push(d);
-            } else {
-                parts = strDate.split('-');
-                if (parts.length === 3) {
-                    let d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-                    if (!isNaN(d.getTime())) datasValidas.push(d);
-                }
-            }
-        }
+        const d = parseDateValue(getFieldValue(r, 'data'));
+        if (d) datasValidas.push(d);
     }
 
     if (datasValidas.length > 0) {
@@ -58,7 +47,8 @@ async function exportarExcelProfissional() {
         workbook.lastModifiedBy = 'FarmaPaulo';
         workbook.created = new Date();
 
-        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja } = GLOBAL_EXPORT_DATA;
+        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto } = GLOBAL_EXPORT_DATA;
+        const mostrarValores = APP_CONFIG.mostrarValores;
         const totCupons = arrLojas.reduce((a, b) => a + b.q, 0);
 
         const HEADER_BG = 'FFC0392B';
@@ -118,12 +108,18 @@ async function exportarExcelProfissional() {
             });
         };
 
-        let minDate = '', maxDate = '';
-        const datas = GLOBAL_RECORDS.map(r => String(r.DataVenda || '')).filter(d => d.length >= 8).sort();
-        if (datas.length) {
-            minDate = datas[0].split(' ')[0];
-            maxDate = datas[datas.length - 1].split(' ')[0];
-        }
+        // Cria uma aba de ranking simples: cabecalho + linhas, com formatos por coluna (1-based)
+        const addSheetTabela = (nome, cabecalho, linhas, formatos = {}) => {
+            const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] });
+            formatHeaderRow(ws.addRow(cabecalho));
+            linhas.forEach(valores => {
+                const row = ws.addRow(valores);
+                Object.entries(formatos).forEach(([col, fmt]) => { row.getCell(Number(col)).numFmt = fmt; });
+            });
+            applyZebraAndBorders(ws, 2);
+            autoFitColumns(ws);
+            return ws;
+        };
 
         // 1. ABA RESUMO EXECUTIVO
         const wsResumo = workbook.addWorksheet('Resumo Executivo', { views: [{ showGridLines: true }] });
@@ -148,11 +144,16 @@ async function exportarExcelProfissional() {
 
         const kpis = [
             ['Data de Emissão do Relatório', new Date().toLocaleDateString('pt-BR')],
-            ['Período das Vendas Analisadas', minDate && maxDate ? `${minDate} até ${maxDate}` : 'Período Completo'],
+            ['Período das Vendas Analisadas', periodoTexto || 'Período Completo'],
+            ['Tipo de Desconto', tiposDesconto.length ? tiposDesconto.join(', ') : 'Não informado'],
             ['Total de Cupons Únicos Emitidos', totCupons],
-            ['Total Vendido Bruto', sumVendidoStr],
-            ['Total Concedido em Descontos', sumDescStr],
-            ['Margem Bruta Consolidada', sumMargemStr],
+            ...(kpisQtd.temQtd ? [['Itens Vendidos', kpisQtd.sumQtd]] : []),
+            ...(kpisQtd.totalProdutos ? [['Produtos Distintos', kpisQtd.totalProdutos]] : []),
+            ...(mostrarValores ? [
+                ['Total Vendido Bruto', sumVendidoStr],
+                ['Total Concedido em Descontos', sumDescStr],
+                ['Margem Bruta Consolidada', sumMargemStr]
+            ] : []),
             ['Lojas Ativas com Emissão', arrLojas.length],
             ['Vendedores com Concessão de Descontos', arrVend.length]
         ];
@@ -283,6 +284,34 @@ async function exportarExcelProfissional() {
         applyZebraAndBorders(wsDia, 2);
         autoFitColumns(wsDia);
 
+        // 5b. ABA POR CATEGORIA
+        addSheetTabela('Por Categoria',
+            ['Posição', 'Categoria', 'Qtd. Cupons', '% do Total'],
+            arrCats.map((c, idx) => [idx + 1, c.nome, c.q, totCupons > 0 ? c.q / totCupons : 0]),
+            { 3: '#,##0', 4: '0.0%' });
+
+        // 5c. ABAS DE PRODUTO E RECORRÊNCIA NO PERÍODO
+        const totalDias = recorrencia.totalDias;
+        const marcaRecorrente = item => isRecorrente(item, totalDias) ? 'RECORRENTE' : '';
+        const listaLojas = lojas => lojas.join(', ');
+
+        if (recorrencia.produtos.length) {
+            addSheetTabela('Por Produto',
+                ['Posição', 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
+                recorrencia.produtos.map((p, idx) => [idx + 1, p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
+                { 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0' });
+        }
+
+        addSheetTabela('Recorrência Vendedores',
+            ['Posição', 'Vendedor', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Lojas', 'Recorrência'],
+            recorrencia.vendedores.map((v, idx) => [idx + 1, v.nome, v.dias, v.cupons, v.qtd, listaLojas(v.lojas), marcaRecorrente(v)]),
+            { 3: '#,##0', 4: '#,##0', 5: '#,##0' });
+
+        addSheetTabela('Recorrência Lojas',
+            ['Posição', 'Loja', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Qtd. Vendedores', 'Recorrência'],
+            recorrencia.lojas.map((l, idx) => [idx + 1, l.nome, l.dias, l.cupons, l.qtd, l.vendedores.length, marcaRecorrente(l)]),
+            { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0' });
+
         // 6. ABA COMPARATIVO COMPLETO (LOJAS, VENDEDORES E LINHAS)
         const listaSemanasExp = Object.keys(GLOBAL_SEMANAS_MAP);
         if (listaSemanasExp.length >= 1) {
@@ -312,19 +341,27 @@ async function exportarExcelProfissional() {
                 rIdx++;
 
                 const hEvol = wsComp.getRow(rIdx);
-                hEvol.values = ['Semana / Período', 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', 'Variação vs Sem. Ant.'];
+                hEvol.values = mostrarValores
+                    ? ['Semana / Período', 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', 'Variação vs Sem. Ant.']
+                    : ['Semana / Período', 'Cupons Emitidos', 'Variação vs Sem. Ant.'];
                 formatHeaderRow(hEvol);
                 rIdx++;
 
                 compMultiRes.evolucaoSemanal.forEach(ev => {
                     const row = wsComp.getRow(rIdx);
-                    row.values = [ev.semana, ev.cupons, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, ev.deltaPrev ? ev.deltaPrev / 100 : 0];
+                    const delta = ev.deltaPrev ? ev.deltaPrev / 100 : 0;
+                    if (mostrarValores) {
+                        row.values = [ev.semana, ev.cupons, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, delta];
+                        row.getCell(3).numFmt = 'R$ #,##0.00';
+                        row.getCell(4).numFmt = 'R$ #,##0.00';
+                        row.getCell(5).numFmt = '0.0%';
+                        row.getCell(6).numFmt = 'R$ #,##0.00';
+                        row.getCell(7).numFmt = '+0.0%;-0.0%;0.0%';
+                    } else {
+                        row.values = [ev.semana, ev.cupons, delta];
+                        row.getCell(3).numFmt = '+0.0%;-0.0%;0.0%';
+                    }
                     row.getCell(2).numFmt = '#,##0';
-                    row.getCell(3).numFmt = 'R$ #,##0.00';
-                    row.getCell(4).numFmt = 'R$ #,##0.00';
-                    row.getCell(5).numFmt = '0.0%';
-                    row.getCell(6).numFmt = 'R$ #,##0.00';
-                    row.getCell(7).numFmt = '+0.0%;-0.0%;0.0%';
                     rIdx++;
                 });
 
@@ -475,9 +512,12 @@ async function exportarExcelProfissional() {
             ],
             [
                 { id: 'chartDias', title: '5. Média de Cupons por Dia da Semana' },
-                { id: 'chartFin', title: '6. Análise Financeira: Vendido vs Margem vs Desconto' }
+                { id: 'chartProdutos', title: '6. Top Produtos com Desconto' }
             ]
         ];
+        if (mostrarValores) {
+            chartPairs.push([{ id: 'chartFin', title: '7. Análise Financeira: Vendido vs Margem vs Desconto' }]);
+        }
 
         let startRow = 1;
 
