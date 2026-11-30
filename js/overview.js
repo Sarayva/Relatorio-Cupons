@@ -161,11 +161,11 @@ function getFieldValue(r, fieldType) {
     }
 
     if (fieldType === 'produto') {
-        return buscarCampoTexto(r, ['Descrição', 'Descricao', 'DESCRIÇÃO', 'DESCRICAO', 'Produto', 'PRODUTO', 'NmProduto', 'DescrProduto']);
+        return buscarCampoTexto(r, ['Descrição', 'Descricao', 'DESCRIÇÃO', 'DESCRICAO', 'Produto', 'PRODUTO', 'NmProduto', 'DescrProduto', 'DescriçãoProduto', 'DescricaoProduto']);
     }
 
     if (fieldType === 'codProduto') {
-        return buscarCampoTexto(r, ['Cód', 'Cod', 'CÓD', 'COD', 'Código', 'Codigo', 'CÓDIGO', 'CODIGO', 'CodProduto', 'Cód. Produto', 'Código Produto']);
+        return buscarCampoTexto(r, ['Cód', 'Cod', 'CÓD', 'COD', 'Código', 'Codigo', 'CÓDIGO', 'CODIGO', 'CodProduto', 'Cód. Produto', 'Código Produto', 'CódigoProduto', 'CodigoProduto']);
     }
 
     if (fieldType === 'ean') {
@@ -181,7 +181,7 @@ function getFieldValue(r, fieldType) {
     }
 
     if (fieldType === 'qtd') {
-        const exactKeys = ['Qtd vendida', 'Qtd Vendida', 'QTD VENDIDA', 'QtdVendida', 'Quantidade', 'QUANTIDADE', 'Qtd', 'QTD'];
+        const exactKeys = ['Qtd vendida', 'Qtd Vendida', 'QTD VENDIDA', 'QtdVendida', 'Quantidade', 'QUANTIDADE', 'Qtd', 'QTD', 'QtdeItem', 'QTDEITEM'];
         for (let k of exactKeys) {
             if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return r[k];
         }
