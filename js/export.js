@@ -296,11 +296,14 @@ async function exportarExcelProfissional() {
         const listaLojas = lojas => lojas.join(', ');
 
         if (recorrencia.produtos.length) {
+            // A coluna EAN so existe quando a planilha traz o dado
+            const temEan = recorrencia.produtos.some(p => p.ean);
+            const c = temEan ? 1 : 0;
             addSheetTabela('Por Produto',
-                ['Posição', 'Cód. Interno', 'EAN', 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
-                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, p.ean, p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
-                // EAN como texto: evita notacao cientifica no Excel
-                { 2: '@', 3: '@', 7: '#,##0', 8: '#,##0', 9: '#,##0', 10: '#,##0' });
+                ['Posição', 'Cód. Interno', ...(temEan ? ['EAN'] : []), 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
+                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, ...(temEan ? [p.ean] : []), p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
+                // Codigos como texto: evita notacao cientifica no Excel
+                { 2: '@', ...(temEan ? { 3: '@' } : {}), [6 + c]: '#,##0', [7 + c]: '#,##0', [8 + c]: '#,##0', [9 + c]: '#,##0' });
         }
 
         addSheetTabela('Recorrência Vendedores',
