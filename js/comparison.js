@@ -90,17 +90,32 @@ function diasDoPeriodo(periodo) {
     return Math.round((periodo.fim - periodo.inicio) / 86400000) + 1;
 }
 
+// Dias úteis (segunda a sexta) com pelo menos um cupom: base da média por dia.
+// Sábado e domingo quase não têm desconto e, se contassem como dia, um sábado com
+// 1 cupom pesaria igual a uma quarta cheia. Os cupons deles continuam no total.
+// Feriados sem movimento ficam fora sozinhos, sem calendário de feriados.
+function registrarDiaUtilVenda(periodo, r) {
+    const d = parseDateValue(getFieldValue(r, 'data'));
+    if (!d || d.getDay() === 0 || d.getDay() === 6) return;
+    periodo.diasUteisVenda.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+}
+
+function diasUteisComVenda(periodo) {
+    return periodo?.diasUteisVenda ? periodo.diasUteisVenda.size : null;
+}
+
 // Semana com menos de 7 dias (normalmente a última da planilha)
 function ehPeriodoParcial(periodo) {
     const dias = diasDoPeriodo(periodo);
     return periodo?.tipo === 'semana' && dias !== null && dias < 7;
 }
 
-// "7 dias", "31 dias" ou "parcial · 3 dias"
+// "7 dias · 5 úteis c/ venda" ou "parcial · 2 dias · 2 úteis c/ venda"
 function rotuloDiasPeriodo(periodo) {
     const dias = diasDoPeriodo(periodo);
     if (dias === null) return '';
-    const txt = `${dias} dia${dias === 1 ? '' : 's'}`;
+    const comVenda = diasUteisComVenda(periodo);
+    const txt = `${dias} dia${dias === 1 ? '' : 's'}` + (comVenda !== null ? ` · ${comVenda} úte${comVenda === 1 ? 'il' : 'is'} c/ venda` : '');
     return ehPeriodoParcial(periodo) ? `parcial · ${txt}` : txt;
 }
 
@@ -200,7 +215,8 @@ function agruparPorSemanas(records, refRecords = records) {
                 sumPctDesc: 0,
                 countPct: 0,
                 tabelas: {},
-                registros: []
+                registros: [],
+                diasUteisVenda: new Set()
             };
         }
 
@@ -208,6 +224,7 @@ function agruparPorSemanas(records, refRecords = records) {
         let nr = getFieldValue(r, 'cupom');
         if (nr) sem.cupons.add(nr);
         sem.registros.push(r);
+        registrarDiaUtilVenda(sem, r);
         acumularTabelaPeriodo(sem, r);
 
         let codF = parseInt(getFieldValue(r, 'loja'));
@@ -270,7 +287,8 @@ function fundirSemanas(semanasMap, keysArray) {
         sumPctDesc: 0,
         countPct: 0,
         tabelas: {},
-        registros: []
+        registros: [],
+        diasUteisVenda: new Set()
     };
 
     validKeys.forEach(k => {
@@ -279,6 +297,7 @@ function fundirSemanas(semanasMap, keysArray) {
 
         sem.cupons.forEach(c => merged.cupons.add(c));
         merged.registros.push(...(sem.registros || []));
+        (sem.diasUteisVenda || []).forEach(d => merged.diasUteisVenda.add(d));
 
         Object.keys(sem.lojas).forEach(loja => {
             if (!merged.lojas[loja]) merged.lojas[loja] = new Set();
@@ -345,10 +364,21 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
 
         let pctDesc = sem.countPct ? (sem.sumPctDesc / sem.countPct) : 0;
         let deltaPrev = 0;
+        // Média por dia útil com venda: compara períodos de tamanhos e composições diferentes
+        // (semana parcial sem fim de semana, meses com mais ou menos dias úteis e feriados)
+        const dias = diasDoPeriodo(sem);
+        const diasUteisVenda = diasUteisComVenda(sem);
+        const cuponsDia = diasUteisVenda ? sem.cupons.size / diasUteisVenda : null;
+        let deltaDiaPrev = null;
         if (idx > 0) {
             const prevSem = semanasMap[semanasOrdenadas[idx - 1]];
             if (prevSem && prevSem.cupons.size > 0) {
                 deltaPrev = ((sem.cupons.size - prevSem.cupons.size) / prevSem.cupons.size) * 100;
+            }
+            const diasPrev = diasUteisComVenda(prevSem);
+            if (cuponsDia !== null && diasPrev && prevSem.cupons.size > 0) {
+                const prevDia = prevSem.cupons.size / diasPrev;
+                deltaDiaPrev = ((cuponsDia - prevDia) / prevDia) * 100;
             }
         }
 
@@ -360,7 +390,10 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
             margemTotal: sem.margemTotal,
             pctDesc: pctDesc,
             deltaPrev: deltaPrev,
-            dias: diasDoPeriodo(sem),
+            dias,
+            diasUteisVenda,
+            cuponsDia,
+            deltaDiaPrev,
             parcial: ehPeriodoParcial(sem),
             rotuloDias: rotuloDiasPeriodo(sem)
         };
@@ -544,7 +577,8 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         countPct: 0,
         tabelas: {},
         // Linhas da planilha do período: usadas no detalhe ao clicar no comparativo
-        registros: []
+        registros: [],
+        diasUteisVenda: new Set()
     });
 
     const processarMes = (recs, targetMap) => {
@@ -552,6 +586,7 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
             let nr = getFieldValue(r, 'cupom');
             if (nr) targetMap.cupons.add(nr);
             targetMap.registros.push(r);
+            registrarDiaUtilVenda(targetMap, r);
             acumularTabelaPeriodo(targetMap, r);
 
             let codF = parseInt(getFieldValue(r, 'loja'));
@@ -657,6 +692,7 @@ function renderComparativoDashboard(compMultiRes) {
                     ? `<div>${ev.parcial ? `<span class="tag-classe parcial" title="Período com menos de 7 dias: compare pela média por dia">${ev.rotuloDias}</span>` : `<span class="rec-sub">${ev.rotuloDias}</span>`}</div>`
                     : ''}</td>
                 <td><strong>${ev.cupons.toLocaleString('pt-BR')}</strong> cupons</td>
+                <td>${ev.cuponsDia === null ? '<span class="rec-sub">—</span>' : ev.cuponsDia.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
                 <td class="valor-only">R$ ${ev.vendaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="valor-only" style="color: var(--color-red);">R$ ${ev.descontoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="valor-only" style="color: var(--color-red);">${formatPctBR(ev.pctDesc)}</td>
@@ -666,6 +702,7 @@ function renderComparativoDashboard(compMultiRes) {
                         ${ev.deltaPrev !== 0 ? formatDeltaPct(ev.deltaPrev) : '-'}
                     </span>
                 </td>
+                <td>${ev.deltaDiaPrev === null ? '<span class="rec-sub">—</span>' : badgeVariacaoHtml(ev.deltaDiaPrev)}</td>
             </tr>
         `).join('');
     }

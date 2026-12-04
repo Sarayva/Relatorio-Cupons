@@ -484,8 +484,8 @@ async function exportarExcelProfissional() {
                 const colPeriodo = ehMensal ? 'Período' : 'Semana / Período';
                 const colVariacao = ehMensal ? 'Variação vs Período Ant.' : 'Variação vs Sem. Ant.';
                 hEvol.values = mostrarValores
-                    ? [colPeriodo, 'Dias', 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', colVariacao]
-                    : [colPeriodo, 'Dias', 'Cupons Emitidos', colVariacao];
+                    ? [colPeriodo, 'Dias', 'Dias Úteis c/ Venda', 'Cupons Emitidos', 'Cupons / Dia Útil', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', colVariacao, 'Variação por Dia Útil']
+                    : [colPeriodo, 'Dias', 'Dias Úteis c/ Venda', 'Cupons Emitidos', 'Cupons / Dia Útil', colVariacao, 'Variação por Dia Útil'];
                 formatHeaderRow(hEvol);
                 rIdx++;
 
@@ -495,21 +495,30 @@ async function exportarExcelProfissional() {
                     const delta = idxEv === 0 ? '—' : (ev.deltaPrev ? ev.deltaPrev / 100 : 0);
                     // "Dias": número, ou "3 (parcial)" na semana com menos de 7 dias
                     const dias = ev.dias === null ? '—' : ev.parcial ? `${ev.dias} (parcial)` : ev.dias;
+                    const porDia = ev.cuponsDia === null ? '—' : ev.cuponsDia;
+                    const diasVenda = ev.diasUteisVenda === null ? '—' : ev.diasUteisVenda;
+                    const deltaDia = ev.deltaDiaPrev === null ? '—' : ev.deltaDiaPrev / 100;
+                    let colDelta;
                     if (mostrarValores) {
-                        row.values = [ev.semana, dias, ev.cupons, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, delta];
-                        row.getCell(4).numFmt = 'R$ #,##0.00';
-                        row.getCell(5).numFmt = 'R$ #,##0.00';
-                        row.getCell(6).numFmt = '0.0%';
+                        row.values = [ev.semana, dias, diasVenda, ev.cupons, porDia, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, delta, deltaDia];
+                        row.getCell(6).numFmt = 'R$ #,##0.00';
                         row.getCell(7).numFmt = 'R$ #,##0.00';
-                        row.getCell(8).numFmt = '+0.0%;-0.0%;0.0%';
+                        row.getCell(8).numFmt = '0.0%';
+                        row.getCell(9).numFmt = 'R$ #,##0.00';
+                        colDelta = 10;
                     } else {
-                        row.values = [ev.semana, dias, ev.cupons, delta];
-                        row.getCell(4).numFmt = '+0.0%;-0.0%;0.0%';
+                        row.values = [ev.semana, dias, diasVenda, ev.cupons, porDia, delta, deltaDia];
+                        colDelta = 6;
                     }
+                    [colDelta, colDelta + 1].forEach(c => {
+                        row.getCell(c).numFmt = '+0.0%;-0.0%;0.0%';
+                        if (typeof row.getCell(c).value !== 'number') row.getCell(c).alignment = { horizontal: 'center' };
+                    });
                     row.getCell(2).alignment = { horizontal: 'center' };
+                    row.getCell(3).alignment = { horizontal: 'center' };
                     if (ev.parcial) row.getCell(2).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFB9770E' } };
-                    row.getCell(3).numFmt = '#,##0';
-                    if (idxEv === 0) row.getCell(mostrarValores ? 8 : 4).alignment = { horizontal: 'center' };
+                    row.getCell(4).numFmt = '#,##0';
+                    row.getCell(5).numFmt = '#,##0.0';
                     rIdx++;
                 });
 
