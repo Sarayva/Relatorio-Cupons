@@ -446,6 +446,26 @@ async function processFile(file) {
     }
 }
 
+// Converte "AAAAMMDD" em "dd/mm/aa"; devolve null se nao for uma data real.
+function dataCompactaParaCurta(s) {
+    const ano = +s.slice(0, 4), mes = +s.slice(4, 6), dia = +s.slice(6, 8);
+    const d = new Date(ano, mes - 1, dia);
+    if (d.getFullYear() !== ano || d.getMonth() !== mes - 1 || d.getDate() !== dia) return null;
+    const p = n => String(n).padStart(2, '0');
+    return `${p(dia)}/${p(mes)}/${String(ano).slice(-2)}`;
+}
+
+// "tipo-desconto-20261101-20261130 (1)" -> "01/11/26 a 30/11/26".
+// Sem data valida no nome, devolve o nome como veio.
+function formatarNomePeriodo(nome) {
+    const datas = (nome.match(/(?<!\d)\d{8}(?!\d)/g) || [])
+        .map(dataCompactaParaCurta)
+        .filter(Boolean);
+    if (datas.length >= 2) return `${datas[0]} a ${datas[1]}`;
+    if (datas.length === 1) return datas[0];
+    return nome;
+}
+
 async function processDualFiles(fileA, fileB) {
     document.getElementById('loader').style.display = 'block';
     document.getElementById('hero-screen').style.display = 'none';
@@ -454,8 +474,8 @@ async function processDualFiles(fileA, fileB) {
         const recordsA = await readExcelFile(fileA);
         const recordsB = await readExcelFile(fileB);
 
-        const nameA = fileA.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim() || "Mês Base";
-        const nameB = fileB.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim() || "Mês Alvo";
+        const nameA = formatarNomePeriodo(fileA.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim()) || "Mês Base";
+        const nameB = formatarNomePeriodo(fileB.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim()) || "Mês Alvo";
 
         FONTE_DADOS = { modo: 'mensal', recordsA, recordsB, nameA, nameB };
         FILTRO_TABELAS = null;
