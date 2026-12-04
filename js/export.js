@@ -166,9 +166,16 @@ async function exportarExcelProfissional() {
         const sumDescStr = document.getElementById('kpi-desconto')?.innerText || 'R$ 0';
         const sumMargemStr = document.getElementById('kpi-margem')?.innerText || 'R$ 0';
 
+        // Com filtro de tabela, os números do relatório não são da rede inteira: deixa isso visível
+        const ROTULO_FILTRO = 'Filtro de Tabela Aplicado';
         const kpis = [
             ['Data de Emissão do Relatório', new Date().toLocaleDateString('pt-BR')],
             ['Período das Vendas Analisadas', periodoTexto || 'Período Completo'],
+            ...(ehMensal ? [['Períodos Comparados', `${FONTE_DADOS.nameA}  x  ${FONTE_DADOS.nameB}`]] : []),
+            ...(comTabela ? [
+                ['Tabelas de Desconto', `${TABELAS_DESCONTO.tabelas.length} tabelas, ${totalLojasMapeadas()} lojas (importadas em ${fmtDataCurta(TABELAS_DESCONTO.importadoEm)})`],
+                [ROTULO_FILTRO, FILTRO_TABELAS ? [...FILTRO_TABELAS].join(', ') : 'Nenhum (todas as tabelas)']
+            ] : []),
             ['Tipo de Desconto', tiposDesconto.length ? tiposDesconto.join(', ') : 'Não informado'],
             ['Total de Cupons Únicos Emitidos', totCupons],
             ...(kpisQtd.temQtd ? [['Itens Vendidos', kpisQtd.sumQtd]] : []),
@@ -190,6 +197,12 @@ async function exportarExcelProfissional() {
             r.getCell(1).font = { name: 'Segoe UI', size: 10, bold: true };
             r.getCell(2).font = { name: 'Segoe UI', size: 10 };
             if (typeof val === 'number') r.getCell(2).numFmt = '#,##0';
+            if (label === ROTULO_FILTRO && FILTRO_TABELAS) {
+                [1, 2].forEach(c => {
+                    r.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFCE5CD' } };
+                    r.getCell(c).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFB9770E' } };
+                });
+            }
             currRow++;
         });
 
