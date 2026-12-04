@@ -20,7 +20,7 @@ function obterIdentificadorSemana(records) {
         const fmtDDMM = (d) => {
             let day = String(d.getDate()).padStart(2, '0');
             let month = String(d.getMonth() + 1).padStart(2, '0');
-            return `${day}-${month}`;
+            return `${day}-${month}-${String(d.getFullYear()).slice(-2)}`;
         };
 
         let minStr = fmtDDMM(minDate);
@@ -65,6 +65,8 @@ async function exportarExcelProfissional() {
 
         const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto, porTabela } = GLOBAL_EXPORT_DATA;
         const mostrarValores = APP_CONFIG.mostrarValores;
+        // Comparativo mensal (2 planilhas): os períodos são meses, não semanas
+        const ehMensal = typeof FONTE_DADOS !== 'undefined' && FONTE_DADOS?.modo === 'mensal';
         const totCupons = arrLojas.reduce((a, b) => a + b.q, 0);
 
         // Coluna "Tabela de desconto" nas abas com loja: só com o .txt das tabelas carregado
@@ -377,7 +379,9 @@ async function exportarExcelProfissional() {
                 const colCount = sems.length + 2 + t;
                 wsComp.mergeCells(1, 1, 1, colCount);
                 const tCompCell = wsComp.getCell('A1');
-                tCompCell.value = `RELATÓRIO COMPARATIVO SEMANAL MULTI-BARRAS (${sems.join(' | ')})`;
+                tCompCell.value = ehMensal
+                    ? `RELATÓRIO COMPARATIVO MENSAL (${sems.join(' | ')})`
+                    : `RELATÓRIO COMPARATIVO SEMANAL MULTI-BARRAS (${sems.join(' | ')})`;
                 tCompCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
                 tCompCell.font = TITLE_FONT;
                 tCompCell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -387,20 +391,23 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 0: TABELA EVOLUTIVA SEMANAL
                 const rHEvol = wsComp.getRow(rIdx);
-                rHEvol.getCell(1).value = '1. INDICADORES DE EVOLUÇÃO SEMANAL';
+                rHEvol.getCell(1).value = ehMensal ? '1. INDICADORES DE EVOLUÇÃO MENSAL' : '1. INDICADORES DE EVOLUÇÃO SEMANAL';
                 rHEvol.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 rIdx++;
 
                 const hEvol = wsComp.getRow(rIdx);
+                const colPeriodo = ehMensal ? 'Período' : 'Semana / Período';
+                const colVariacao = ehMensal ? 'Variação vs Período Ant.' : 'Variação vs Sem. Ant.';
                 hEvol.values = mostrarValores
-                    ? ['Semana / Período', 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', 'Variação vs Sem. Ant.']
-                    : ['Semana / Período', 'Cupons Emitidos', 'Variação vs Sem. Ant.'];
+                    ? [colPeriodo, 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', colVariacao]
+                    : [colPeriodo, 'Cupons Emitidos', colVariacao];
                 formatHeaderRow(hEvol);
                 rIdx++;
 
-                compMultiRes.evolucaoSemanal.forEach(ev => {
+                compMultiRes.evolucaoSemanal.forEach((ev, idxEv) => {
                     const row = wsComp.getRow(rIdx);
-                    const delta = ev.deltaPrev ? ev.deltaPrev / 100 : 0;
+                    // O 1º período não tem anterior para comparar: "—" em vez de 0,0%
+                    const delta = idxEv === 0 ? '—' : (ev.deltaPrev ? ev.deltaPrev / 100 : 0);
                     if (mostrarValores) {
                         row.values = [ev.semana, ev.cupons, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, delta];
                         row.getCell(3).numFmt = 'R$ #,##0.00';
@@ -413,6 +420,7 @@ async function exportarExcelProfissional() {
                         row.getCell(3).numFmt = '+0.0%;-0.0%;0.0%';
                     }
                     row.getCell(2).numFmt = '#,##0';
+                    if (idxEv === 0) row.getCell(mostrarValores ? 7 : 3).alignment = { horizontal: 'center' };
                     rIdx++;
                 });
 
@@ -615,7 +623,7 @@ async function exportarExcelProfissional() {
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `relatorio semana ${semanaId}.xlsx`;
+        link.download = `relatorio ${ehMensal ? 'mensal' : 'semana'} ${semanaId}.xlsx`;
         link.click();
         URL.revokeObjectURL(link.href);
 
