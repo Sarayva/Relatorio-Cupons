@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initDragAndDrop();
     initCopySummary();
     initDrilldown();
+    initTabelasDesconto();
 });
 
 function initThemeToggle() {
@@ -167,7 +168,11 @@ function initDragAndDrop() {
     window.addEventListener('drop', e => {
         e.preventDefault();
         if (e.dataTransfer && e.dataTransfer.files) {
-            const files = Array.from(e.dataTransfer.files);
+            // O .txt das tabelas de desconto vai para o importador de tabelas
+            const todos = Array.from(e.dataTransfer.files);
+            const txt = todos.find(f => /\.txt$/i.test(f.name));
+            if (txt) importarArquivoTabelas(txt);
+            const files = todos.filter(f => !/\.txt$/i.test(f.name));
             if (files.length >= 2) {
                 tempDualFileA = null;
                 processDualFiles(files[0], files[1]);

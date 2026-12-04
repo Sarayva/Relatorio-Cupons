@@ -280,6 +280,34 @@
             box-shadow: 0 8px 24px rgba(0, 120, 212, 0.45);
         }
 
+        .btn-hero-import.btn-hero-secondary {
+            background: transparent;
+            color: var(--text-main);
+            border: 1px solid var(--accent);
+            box-shadow: none;
+        }
+
+        .btn-hero-import.btn-hero-secondary:hover {
+            background: rgba(0, 120, 212, 0.15);
+            box-shadow: none;
+        }
+
+        /* --- STATUS DAS TABELAS DE DESCONTO (js/tabelas.js) --- */
+        .tabelas-status {
+            font-size: clamp(0.82rem, 0.85vw, 0.95rem);
+            color: var(--text-muted);
+            margin: -0.75rem 0 1.25rem;
+        }
+
+        .header-titles p.tabelas-status-header {
+            font-size: 0.78rem;
+        }
+
+        .link-ver-tabelas {
+            color: var(--accent);
+            font-weight: 600;
+        }
+
         .hero-drop-hint {
             margin-top: clamp(1.5rem, 3.5vh, 2.5rem);
             font-size: clamp(0.9rem, 0.95vw, 1.05rem);
@@ -916,7 +944,8 @@
         .drill-overlay {
             position: fixed;
             inset: 0;
-            z-index: 1000;
+            /* Acima da tela inicial (z-index 9999): o "ver" das tabelas abre a partir dela */
+            z-index: 10000;
             background: rgba(0, 0, 0, 0.6);
             display: flex;
             align-items: center;
@@ -965,6 +994,13 @@
             overflow-y: auto;
             padding: 0 1.25rem 1.25rem;
         }
+
+        .drill-secao {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin: 1.25rem 0 0.25rem;
+        }
     </style>
 </head>
 
@@ -973,6 +1009,7 @@
     <!-- INPUTS DE ARQUIVOS (OCULTOS) -->
     <input type="file" id="file-input" accept=".xls,.xlsx" class="hidden">
     <input type="file" id="file-input-dual" accept=".xls,.xlsx" multiple class="hidden">
+    <input type="file" id="file-input-tabelas" accept=".txt" class="hidden">
 
     <!-- TELA PRINCIPAL / HERO (DESIGN OFICIAL FARMAPAULO) -->
     <div id="hero-screen">
@@ -1022,9 +1059,24 @@
                         Importar 2 Planilhas
                     </label>
                 </div>
+
+                <!-- CARD 3: TABELAS DE DESCONTO (js/tabelas.js) -->
+                <div class="upload-glass-card">
+                    <div class="glass-card-body">
+                        <div class="glass-card-title">🏷️ Tabelas de Desconto</div>
+                        <p class="glass-card-desc">Importe o .txt que liga cada loja à sua tabela (PRIME, FLEX, POPULAR...). Fica salvo neste navegador.</p>
+                        <p class="tabelas-status" data-tabelas-status></p>
+                    </div>
+                    <label class="btn-hero-import btn-hero-secondary" for="file-input-tabelas">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                        </svg>
+                        Importar tabelas de desconto
+                    </label>
+                </div>
             </div>
 
-            <p class="hero-drop-hint">Ou arraste e solte a(s) planilha(s) aqui</p>
+            <p class="hero-drop-hint">Ou arraste e solte a(s) planilha(s) ou o .txt das tabelas aqui</p>
         </div>
 
         <p class="hero-version" data-app-version></p>
@@ -1039,6 +1091,7 @@
                 <div class="header-titles">
                     <h1>Painel de Cupons de Desconto</h1>
                     <p>Relatório Analítico FarmaPaulo · <span data-app-version></span></p>
+                    <p class="tabelas-status-header" data-tabelas-status></p>
                 </div>
             </div>
 
@@ -1330,12 +1383,7 @@
                 </div>
                 <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
             </div>
-            <div class="drill-body">
-                <table class="comp-table rec-table">
-                    <thead id="drill-thead"></thead>
-                    <tbody id="drill-tbody"></tbody>
-                </table>
-            </div>
+            <div id="drill-body" class="drill-body"></div>
         </div>
     </div>
 
@@ -1343,6 +1391,7 @@
     <script src="js/version.js"></script>
     <script src="js/config.js"></script>
     <script src="js/overview.js"></script>
+    <script src="js/tabelas.js"></script>
     <script src="js/comparison.js"></script>
     <script src="js/export.js"></script>
     <script src="js/drilldown.js"></script>

@@ -51,10 +51,25 @@ function abrirDetalhe(ctxId, indice) {
         conteudo = montarVisaoProdutos(itens);
     }
 
-    document.getElementById('drill-title').innerText = cfg.titulo(chave, itens);
-    document.getElementById('drill-sub').innerText = conteudo.resumo;
-    document.getElementById('drill-thead').innerHTML = conteudo.thead;
-    document.getElementById('drill-tbody').innerHTML = conteudo.tbody;
+    mostrarDetalhe({
+        titulo: cfg.titulo(chave, itens),
+        resumo: conteudo.resumo,
+        secoes: conteudo.secoes || [{ thead: conteudo.thead, tbody: conteudo.tbody }]
+    });
+}
+
+// Abre a janela de detalhe com uma ou mais tabelas (secoes: [{ titulo?, thead, tbody }])
+function mostrarDetalhe({ titulo, resumo, secoes }) {
+    document.getElementById('drill-title').innerText = titulo;
+    document.getElementById('drill-sub').innerText = resumo || '';
+    document.getElementById('drill-body').innerHTML = secoes.map(s => `
+        ${s.titulo ? `<h4 class="drill-secao">${escapeHtml(s.titulo)}</h4>` : ''}
+        <table class="comp-table rec-table">
+            <thead>${s.thead}</thead>
+            <tbody>${s.tbody}</tbody>
+        </table>
+    `).join('');
+    document.getElementById('drill-body').scrollTop = 0;
     document.getElementById('drill-modal').classList.remove('hidden');
 }
 
