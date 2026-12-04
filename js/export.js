@@ -401,10 +401,11 @@ async function exportarExcelProfissional() {
                 wsComp.getRow(1).height = 36;
 
                 let rIdx = 3;
+                let nSecao = 1;
 
                 // SEÇÃO 0: TABELA EVOLUTIVA SEMANAL
                 const rHEvol = wsComp.getRow(rIdx);
-                rHEvol.getCell(1).value = ehMensal ? '1. INDICADORES DE EVOLUÇÃO MENSAL' : '1. INDICADORES DE EVOLUÇÃO SEMANAL';
+                rHEvol.getCell(1).value = `${nSecao++}. ${ehMensal ? 'INDICADORES DE EVOLUÇÃO MENSAL' : 'INDICADORES DE EVOLUÇÃO SEMANAL'}`;
                 rHEvol.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 rIdx++;
 
@@ -439,9 +440,47 @@ async function exportarExcelProfissional() {
 
                 rIdx += 2;
 
+                // SEÇÃO POR TABELA DE DESCONTO (como na tela; só com o .txt das tabelas carregado)
+                if (compMultiRes.tabelas) {
+                    const comparavel = sems.length >= 2;
+                    const rHTab = wsComp.getRow(rIdx);
+                    rHTab.getCell(1).value = `${nSecao++}. ITENS COM DESCONTO POR TABELA DE DESCONTO`;
+                    rHTab.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                    rIdx++;
+
+                    const hTab = wsComp.getRow(rIdx);
+                    hTab.values = ['Tabela de desconto', ...sems.map(s => `Itens (${s})`), 'Total Itens',
+                        `Variação %${sems.length > 2 ? ' (1º → último)' : ''}`, 'Categoria que mais cresceu'];
+                    formatHeaderRow(hTab);
+                    rIdx++;
+
+                    const fmtN = n => Number(n || 0).toLocaleString('pt-BR');
+                    compMultiRes.tabelas.forEach(tb => {
+                        const row = wsComp.getRow(rIdx);
+                        const v = tb.variacao;
+                        const valVariacao = v === null ? '—' : v === Infinity ? 'novo' : v / 100;
+                        const cat = tb.catMaisCresceu;
+                        row.values = [tb.tabela, ...sems.map(s => tb.porSemana[s] || 0), tb.total, valVariacao,
+                            cat ? `${cat.cat} (+${fmtN(cat.delta)}: ${fmtN(cat.de)} → ${fmtN(cat.para)})`
+                                : (comparavel ? 'nenhuma cresceu' : '—')];
+                        for (let c = 2; c <= sems.length + 2; c++) row.getCell(c).numFmt = '#,##0';
+                        const cVar = row.getCell(sems.length + 3);
+                        cVar.alignment = { horizontal: 'center' };
+                        if (typeof valVariacao === 'number') cVar.numFmt = '+0.0%;-0.0%;0.0%';
+                        // Mais itens com desconto = vermelho, menos = verde (mesmas cores da tela)
+                        if (v === Infinity || v > 0 || v < 0) {
+                            const cor = v > 0 ? 'FFC0392B' : 'FF1E8449';
+                            cVar.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: cor } };
+                        }
+                        rIdx++;
+                    });
+
+                    rIdx += 2;
+                }
+
                 // SEÇÃO 1: COMPARATIVO POR LOJA
                 const rHLoja = wsComp.getRow(rIdx);
-                rHLoja.getCell(1).value = '2. TABELA COMPARATIVA POR LOJA / UNIDADE';
+                rHLoja.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LOJA / UNIDADE`;
                 rHLoja.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 rIdx++;
 
@@ -463,7 +502,7 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 2: COMPARATIVO POR VENDEDOR
                 const rHVend = wsComp.getRow(rIdx);
-                rHVend.getCell(1).value = '3. TABELA COMPARATIVA POR VENDEDOR';
+                rHVend.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR VENDEDOR`;
                 rHVend.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 rIdx++;
 
@@ -485,7 +524,7 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 3: COMPARATIVO POR LINHA DE MEDICAMENTO
                 const rHLinha = wsComp.getRow(rIdx);
-                rHLinha.getCell(1).value = '4. TABELA COMPARATIVA POR LINHA DE MEDICAMENTO';
+                rHLinha.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LINHA DE MEDICAMENTO`;
                 rHLinha.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 rIdx++;
 
