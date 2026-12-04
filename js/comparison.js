@@ -29,6 +29,12 @@ function formatPctBR(num) {
 }
 
 function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
+    return getWeekPeriod(dateStr, minDateObj, maxDateObj)?.chave || null;
+}
+
+// Período (bloco de 7 dias) de uma data: { chave: "dd/mm a dd/mm", inicio, fim } com o ano
+// real em inicio/fim, usado para ordenar sem depender do ano atual
+function getWeekPeriod(dateStr, minDateObj = null, maxDateObj = null) {
     if (!dateStr) return null;
     let str = (dateStr + "").trim().split(" ")[0];
     let parts = str.split('/');
@@ -50,7 +56,7 @@ function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
         let sunday = new Date(monday);
         sunday.setDate(monday.getDate() + 6);
         const fmt = (dt) => String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
-        return `${fmt(monday)} a ${fmt(sunday)}`;
+        return { chave: `${fmt(monday)} a ${fmt(sunday)}`, inicio: monday, fim: sunday };
     }
 
     // Normaliza para início do dia (00:00:00) para evitar problemas de fuso/horário
@@ -74,10 +80,36 @@ function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
     }
 
     const fmt = (dt) => String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
-    if (startDt.getTime() === endDt.getTime()) {
-        return `${fmt(startDt)}`;
-    }
-    return `${fmt(startDt)} a ${fmt(endDt)}`;
+    const chave = startDt.getTime() === endDt.getTime() ? fmt(startDt) : `${fmt(startDt)} a ${fmt(endDt)}`;
+    return { chave, inicio: startDt, fim: endDt };
+}
+
+// Ordena chaves de período pela data de início guardada no período (com o ano).
+// Sem ela (chave antiga), cai na leitura do texto "dd/mm a dd/mm".
+function ordenarPeriodos(chaves, periodosMap) {
+    const inicio = k => periodosMap?.[k]?.inicio?.getTime?.() ?? getWeekStartDate(k);
+    return [...chaves].sort((a, b) => inicio(a) - inicio(b));
+}
+
+// Início/fim a partir de um rótulo "dd/mm/aa a dd/mm/aa" (nome do arquivo no modo mensal)
+function intervaloDoRotulo(rotulo) {
+    const datas = [...String(rotulo || '').matchAll(/(\d{2})\/(\d{2})\/(\d{2})/g)]
+        .map(m => new Date(2000 + Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    if (!datas.length) return null;
+    return { inicio: datas[0], fim: datas[datas.length - 1] };
+}
+
+// Início/fim pelas datas das próprias linhas da planilha
+function intervaloDosRegistros(records) {
+    let inicio = null, fim = null;
+    records.forEach(r => {
+        const d = parseDateValue(getFieldValue(r, 'data'));
+        if (!d) return;
+        const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (!inicio || dia < inicio) inicio = dia;
+        if (!fim || dia > fim) fim = dia;
+    });
+    return inicio ? { inicio, fim } : null;
 }
 
 function getWeekStartDate(intervaloStr) {
@@ -127,12 +159,16 @@ function agruparPorSemanas(records, refRecords = records) {
 
     records.forEach(r => {
         let dataRaw = getFieldValue(r, 'data');
-        let intervalo = getWeekInterval(dataRaw, minDateObj, maxDateObj);
-        if (!intervalo) return;
+        const periodo = getWeekPeriod(dataRaw, minDateObj, maxDateObj);
+        if (!periodo) return;
+        const intervalo = periodo.chave;
 
         if (!semanasMap[intervalo]) {
             semanasMap[intervalo] = {
                 intervalo: intervalo,
+                tipo: 'semana',
+                inicio: periodo.inicio,
+                fim: periodo.fim,
                 cupons: new Set(),
                 lojas: {},
                 vendedores: {},
@@ -266,7 +302,7 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
     if (!semanasMap || !selectedWeekKeys || selectedWeekKeys.length === 0) return null;
 
     // Ordena as semanas selecionadas cronologicamente
-    const semanasOrdenadas = [...selectedWeekKeys].sort((a, b) => getWeekStartDate(a) - getWeekStartDate(b));
+    const semanasOrdenadas = ordenarPeriodos(selectedWeekKeys, semanasMap);
 
     // 1. EVOLUÇÃO SEMANAL (KPIs E TABELA EVOLUTIVA)
     let cuponsTotaisSet = new Set();
@@ -529,8 +565,11 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         });
     };
 
-    const mapA = novoPeriodo(labelMesA);
-    const mapB = novoPeriodo(labelMesB);
+    // Início/fim de cada mês: pelas datas do nome do arquivo; sem elas, pelas datas da planilha
+    const comIntervalo = (map, label, recs) => Object.assign(map, { tipo: 'mes' },
+        intervaloDoRotulo(label) || intervaloDosRegistros(recs) || {});
+    const mapA = comIntervalo(novoPeriodo(labelMesA), labelMesA, recordsA);
+    const mapB = comIntervalo(novoPeriodo(labelMesB), labelMesB, recordsB);
     processarMes(recordsA, mapA);
     processarMes(recordsB, mapB);
 

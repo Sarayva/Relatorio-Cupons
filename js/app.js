@@ -347,7 +347,7 @@ async function processFile(file) {
         GLOBAL_SEMANAS_MAP = agruparPorSemanas(GLOBAL_RECORDS, records);
 
         // Ordenar semanas cronologicamente (da menor data para a maior)
-        const listaSemanas = Object.keys(GLOBAL_SEMANAS_MAP).sort((a, b) => getWeekStartDate(a) - getWeekStartDate(b));
+        const listaSemanas = ordenarPeriodos(Object.keys(GLOBAL_SEMANAS_MAP), GLOBAL_SEMANAS_MAP);
 
         const viewModeBar = document.getElementById('view-mode-bar');
         const selectBase = document.getElementById('select-week-base');
