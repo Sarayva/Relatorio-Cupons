@@ -118,10 +118,13 @@ async function exportarExcelProfissional() {
             });
         };
 
-        const autoFitColumns = (sheet) => {
+        // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
+        const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
             sheet.columns.forEach(column => {
                 let maxLength = 0;
                 column.eachCell({ includeEmpty: true }, cell => {
+                    // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
+                    if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
                     let val = cell.value;
                     if (val !== null && val !== undefined) {
                         let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
@@ -402,11 +405,13 @@ async function exportarExcelProfissional() {
 
                 let rIdx = 3;
                 let nSecao = 1;
+                const titulosSecao = new Set();
 
                 // SEÇÃO 0: TABELA EVOLUTIVA SEMANAL
                 const rHEvol = wsComp.getRow(rIdx);
                 rHEvol.getCell(1).value = `${nSecao++}. ${ehMensal ? 'INDICADORES DE EVOLUÇÃO MENSAL' : 'INDICADORES DE EVOLUÇÃO SEMANAL'}`;
                 rHEvol.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hEvol = wsComp.getRow(rIdx);
@@ -446,6 +451,7 @@ async function exportarExcelProfissional() {
                     const rHTab = wsComp.getRow(rIdx);
                     rHTab.getCell(1).value = `${nSecao++}. ITENS COM DESCONTO POR TABELA DE DESCONTO`;
                     rHTab.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                    titulosSecao.add(rIdx);
                     rIdx++;
 
                     const hTab = wsComp.getRow(rIdx);
@@ -482,6 +488,7 @@ async function exportarExcelProfissional() {
                 const rHLoja = wsComp.getRow(rIdx);
                 rHLoja.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LOJA / UNIDADE`;
                 rHLoja.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompLojas = wsComp.getRow(rIdx);
@@ -504,6 +511,7 @@ async function exportarExcelProfissional() {
                 const rHVend = wsComp.getRow(rIdx);
                 rHVend.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR VENDEDOR`;
                 rHVend.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompVend = wsComp.getRow(rIdx);
@@ -526,6 +534,7 @@ async function exportarExcelProfissional() {
                 const rHLinha = wsComp.getRow(rIdx);
                 rHLinha.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LINHA DE MEDICAMENTO`;
                 rHLinha.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompLinha = wsComp.getRow(rIdx);
@@ -543,7 +552,7 @@ async function exportarExcelProfissional() {
                 });
 
                 applyZebraAndBorders(wsComp, 4);
-                autoFitColumns(wsComp);
+                autoFitColumns(wsComp, titulosSecao);
             }
         }
 
