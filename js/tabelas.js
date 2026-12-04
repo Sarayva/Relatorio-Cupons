@@ -345,7 +345,7 @@ function agregarPorTabela(records) {
 
         if (produto) {
             const chave = getChaveProduto(r);
-            if (!t.produtos[chave]) t.produtos[chave] = Object.assign(novoAcumuladoTabela(produto), { fabricante: getFieldValue(r, 'fabricante') });
+            if (!t.produtos[chave]) t.produtos[chave] = Object.assign(novoAcumuladoTabela(produto), { fabricante: getFieldValue(r, 'fabricante'), cod: getFieldValue(r, 'codProduto') || '' });
             somarAcumulado(t.produtos[chave], reg);
         }
 
@@ -389,7 +389,8 @@ function agregarPorTabela(records) {
             lojasTabela,
             itensPorLoja: lojasTabela ? total.itens / lojasTabela : 0,
             categorias,
-            produtos: Object.values(t.produtos).map(p => ({ ...resumir(p), fabricante: p.fabricante }))
+            // categoria do produto = topCategoria (a mais frequente nas vendas dele)
+            produtos: Object.values(t.produtos).map(p => ({ ...resumir(p), fabricante: p.fabricante, cod: p.cod }))
                 .sort((a, b) => b.lojas - a.lojas || b.clientes - a.clientes || ordenarPorItens(a, b)),
             lojasRanking: Object.values(t.lojas).map(l => ({ ...resumir(l), numero: l.numero })).sort(ordenarPorItens)
         };
