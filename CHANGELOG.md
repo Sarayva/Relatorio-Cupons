@@ -6,6 +6,14 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.4.1] - 2026-12-04
+
+### Alterado
+- Excel: a aba "Por Tabela" fica só com o resumo numérico. As
+  categorias e os produtos de cada tabela passam para as abas
+  "Por Tabela - Categorias" e "Por Tabela - Produtos", uma linha por
+  item, com filtro e cor alternada por tabela.
+
 ## [1.4.0] - 2026-12-04
 
 ### Adicionado
