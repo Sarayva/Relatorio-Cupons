@@ -9,6 +9,16 @@ let chartsObj = {};
 let DRILL_KEYS = {};
 let tempDualFileA = null;
 
+// Planilha(s) carregada(s) sem o filtro de tabela de desconto:
+//   { modo: 'semanal', records } ou { modo: 'mensal', recordsA, recordsB, nameA, nameB }
+// GLOBAL_RECORDS guarda os registros já filtrados, usados por todo o painel.
+let FONTE_DADOS = null;
+
+function getRecordsSemFiltro() {
+    if (!FONTE_DADOS) return GLOBAL_RECORDS;
+    return FONTE_DADOS.modo === 'mensal' ? [...FONTE_DADOS.recordsA, ...FONTE_DADOS.recordsB] : FONTE_DADOS.records;
+}
+
 Chart.register(ChartDataLabels);
 Chart.defaults.font.family = "'Inter', sans-serif";
 
@@ -23,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initCopySummary();
     initDrilldown();
     initTabelasDesconto();
+    initFiltroTabelas();
 });
 
 function initThemeToggle() {
@@ -321,7 +332,9 @@ async function processFile(file) {
 
     try {
         const records = await readExcelFile(file);
-        GLOBAL_RECORDS = records;
+        FONTE_DADOS = { modo: 'semanal', records };
+        FILTRO_TABELAS = null;
+        GLOBAL_RECORDS = filtrarPorTabela(records);
 
         document.getElementById('dash-header').classList.remove('hidden');
         document.getElementById('dashboard').classList.remove('hidden');
@@ -331,7 +344,7 @@ async function processFile(file) {
         calcularDashboard(GLOBAL_RECORDS);
 
         // Processar Semanas
-        GLOBAL_SEMANAS_MAP = agruparPorSemanas(GLOBAL_RECORDS);
+        GLOBAL_SEMANAS_MAP = agruparPorSemanas(GLOBAL_RECORDS, records);
 
         // Ordenar semanas cronologicamente (da menor data para a maior)
         const listaSemanas = Object.keys(GLOBAL_SEMANAS_MAP).sort((a, b) => getWeekStartDate(a) - getWeekStartDate(b));
@@ -406,7 +419,7 @@ async function processFile(file) {
             if (!window.msOutsideClickListening) {
                 window.msOutsideClickListening = true;
                 document.addEventListener('click', (e) => {
-                    if (!e.target.closest('.multi-select-container')) {
+                    if (!e.target.closest('#comparison-selectors')) {
                         const dWeeks = document.getElementById('dropdown-ms-weeks');
                         if (dWeeks) dWeeks.classList.add('hidden');
                     }
@@ -419,6 +432,8 @@ async function processFile(file) {
         } else {
             viewModeBar.classList.add('hidden');
         }
+
+        montarFiltroTabelas();
 
     } catch (err) {
         console.error('Erro ao ler a planilha:', err);
@@ -442,7 +457,9 @@ async function processDualFiles(fileA, fileB) {
         const nameA = fileA.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim() || "Mês Base";
         const nameB = fileB.name.replace(/\.[^/.]+$/, "").replace(/^relatorio/i, "").trim() || "Mês Alvo";
 
-        GLOBAL_RECORDS = [...recordsA, ...recordsB];
+        FONTE_DADOS = { modo: 'mensal', recordsA, recordsB, nameA, nameB };
+        FILTRO_TABELAS = null;
+        GLOBAL_RECORDS = filtrarPorTabela([...recordsA, ...recordsB]);
 
         document.getElementById('dash-header').classList.remove('hidden');
         document.getElementById('dashboard').classList.remove('hidden');
@@ -452,7 +469,7 @@ async function processDualFiles(fileA, fileB) {
         calcularDashboard(GLOBAL_RECORDS);
 
         // Processar Comparativo Mensal Mês A vs Mês B
-        const dualRes = processarDoisMeses(recordsA, recordsB, nameA, nameB);
+        const dualRes = processarDoisMeses(filtrarPorTabela(recordsA), filtrarPorTabela(recordsB), nameA, nameB);
         GLOBAL_SEMANAS_MAP = dualRes.mesesMap;
         GLOBAL_SELECTED_WEEKS = dualRes.chaves;
 
@@ -477,6 +494,7 @@ async function processDualFiles(fileA, fileB) {
         document.getElementById('btn-clear-weeks').onclick = (e) => e.stopPropagation();
 
         renderComparativoDashboard(dualRes.resultado);
+        montarFiltroTabelas();
 
         // Muda automaticamente para a aba comparativa ao carregar 2 meses
         document.getElementById('tab-comparison').click();
@@ -490,4 +508,109 @@ async function processDualFiles(fileA, fileB) {
     } finally {
         document.getElementById('loader').style.display = 'none';
     }
+}
+
+// ==========================================
+// FILTRO "TABELA DE DESCONTO" (FILTRA TODO O PAINEL)
+// ==========================================
+
+// Recalcula Visão Geral e Comparativo com o filtro de tabela atual
+function atualizarPainelFiltrado() {
+    if (!FONTE_DADOS) return;
+
+    if (FONTE_DADOS.modo === 'mensal') {
+        const recsA = filtrarPorTabela(FONTE_DADOS.recordsA);
+        const recsB = filtrarPorTabela(FONTE_DADOS.recordsB);
+        GLOBAL_RECORDS = [...recsA, ...recsB];
+        calcularDashboard(GLOBAL_RECORDS);
+        const dualRes = processarDoisMeses(recsA, recsB, FONTE_DADOS.nameA, FONTE_DADOS.nameB);
+        GLOBAL_SEMANAS_MAP = dualRes.mesesMap;
+        GLOBAL_SELECTED_WEEKS = dualRes.chaves;
+        renderComparativoDashboard(dualRes.resultado);
+        return;
+    }
+
+    GLOBAL_RECORDS = filtrarPorTabela(FONTE_DADOS.records);
+    calcularDashboard(GLOBAL_RECORDS);
+    GLOBAL_SEMANAS_MAP = agruparPorSemanas(GLOBAL_RECORDS, FONTE_DADOS.records);
+    if (GLOBAL_SELECTED_WEEKS.length) {
+        renderComparativoDashboard(processarComparativoMultiSemanas(GLOBAL_SEMANAS_MAP, GLOBAL_SELECTED_WEEKS));
+    }
+}
+
+// Opções do filtro: tabelas do .txt e, se houver loja fora dele, "SEM TABELA"
+function montarFiltroTabelas() {
+    const container = document.getElementById('filtro-tabelas');
+    if (!container) return;
+
+    if (!temTabelasDesconto() || !FONTE_DADOS) {
+        container.classList.add('hidden');
+        return;
+    }
+
+    const nomes = TABELAS_DESCONTO.tabelas.map(t => t.nome);
+    if (listarLojasSemTabela(getRecordsSemFiltro()).length) nomes.push(SEM_TABELA);
+
+    const options = document.getElementById('options-ms-tabelas');
+    options.innerHTML = nomes.map(n => `
+        <label class="ms-option-label">
+            <input type="checkbox" value="${escapeHtml(n)}" ${tabelaPassaFiltro(n) ? 'checked' : ''}>
+            <span class="dot-tabela" style="background:${getCorTabela(n)}"></span>
+            <span>${escapeHtml(n)}</span>
+        </label>
+    `).join('');
+
+    const atualizarRotulo = marcadas => {
+        document.getElementById('label-ms-tabelas').innerText =
+            marcadas.length === nomes.length ? `Todas as Tabelas (${nomes.length})`
+                : marcadas.length === 1 ? marcadas[0]
+                    : `${marcadas.length} Tabelas Selecionadas`;
+    };
+
+    const aplicar = () => {
+        const checks = Array.from(options.querySelectorAll('input[type="checkbox"]'));
+        if (!checks.some(c => c.checked)) checks[0].checked = true; // pelo menos 1 marcada
+        const marcadas = checks.filter(c => c.checked).map(c => c.value);
+        FILTRO_TABELAS = marcadas.length === nomes.length ? null : new Set(marcadas);
+        atualizarRotulo(marcadas);
+        atualizarPainelFiltrado();
+    };
+
+    options.onchange = aplicar;
+    document.getElementById('btn-all-tabelas').onclick = e => {
+        e.stopPropagation();
+        options.querySelectorAll('input[type="checkbox"]').forEach(c => { c.checked = true; });
+        aplicar();
+    };
+    document.getElementById('btn-clear-tabelas').onclick = e => {
+        e.stopPropagation();
+        options.querySelectorAll('input[type="checkbox"]').forEach((c, idx) => { c.checked = idx === 0; });
+        aplicar();
+    };
+
+    atualizarRotulo(nomes.filter(tabelaPassaFiltro));
+    container.classList.remove('hidden');
+    document.getElementById('view-mode-bar').classList.remove('hidden');
+}
+
+function initFiltroTabelas() {
+    const btn = document.getElementById('btn-ms-tabelas');
+    const dropdown = document.getElementById('dropdown-ms-tabelas');
+    if (!btn || !dropdown) return;
+
+    btn.addEventListener('click', e => {
+        e.stopPropagation();
+        dropdown.classList.toggle('hidden');
+    });
+    document.addEventListener('click', e => {
+        if (!e.target.closest('#filtro-tabelas')) dropdown.classList.add('hidden');
+    });
+
+    // Novo .txt importado: as tabelas podem ter mudado, então o filtro volta para "todas"
+    document.addEventListener('tabelas-desconto-atualizadas', () => {
+        FILTRO_TABELAS = null;
+        if (!FONTE_DADOS) return;
+        montarFiltroTabelas();
+        atualizarPainelFiltrado();
+    });
 }

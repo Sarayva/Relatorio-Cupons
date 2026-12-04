@@ -236,3 +236,153 @@ function initTabelasDesconto() {
         }
     });
 }
+
+// ------------------------------------------
+// FILTRO E AGREGAÇÃO POR TABELA
+// ------------------------------------------
+
+// null = todas as tabelas; senão, Set com os nomes selecionados no filtro
+let FILTRO_TABELAS = null;
+
+const CORES_TABELA = ['#378ADD', '#D85A30', '#1D9E75', '#BA7517', '#7F77DD', '#D4537E', '#639922', '#E24B4A', '#1ABC9C', '#F39C12'];
+
+function getCorTabela(nome) {
+    if (nome === SEM_TABELA || !temTabelasDesconto()) return '#888780';
+    const idx = TABELAS_DESCONTO.tabelas.findIndex(t => t.nome === nome);
+    return CORES_TABELA[(idx < 0 ? 0 : idx) % CORES_TABELA.length];
+}
+
+function tabelaPassaFiltro(nome) {
+    return !FILTRO_TABELAS || FILTRO_TABELAS.has(nome);
+}
+
+// Sem .txt carregado ou com todas as tabelas marcadas, devolve os registros sem alteração
+function filtrarPorTabela(records) {
+    if (!temTabelasDesconto() || !FILTRO_TABELAS) return records;
+    return records.filter(r => FILTRO_TABELAS.has(getTabelaLoja(r)));
+}
+
+// Lojas da planilha que não estão em nenhuma tabela do .txt (cadastro faltando)
+function listarLojasSemTabela(records) {
+    if (!temTabelasDesconto()) return [];
+    const lojas = new Map();
+    records.forEach(r => {
+        const num = getNumeroLoja(r);
+        if (getTabelaPorNumero(num) === SEM_TABELA) {
+            lojas.set(num ?? 'N/A', num !== null ? nomeLojaPorNumero(num) : `Loja ${getFieldValue(r, 'loja') || 'N/A'}`);
+        }
+    });
+    return Array.from(lojas.entries()).sort((a, b) => (a[0] === 'N/A') - (b[0] === 'N/A') || a[0] - b[0]).map(([, nome]) => nome);
+}
+
+// Espalhado = 2+ lojas e 3+ clientes (indica preço); Concentrado = 1 loja ou 1–2 clientes
+// (indica caso de cliente/loja). Sem coluna de cliente, decide só pelo nº de lojas.
+function classificarCategoria(item, temCliente) {
+    const espalhado = item.lojas >= 2 && (!temCliente || item.clientes >= 3);
+    return espalhado ? 'Espalhado' : 'Concentrado';
+}
+
+function novoAcumuladoTabela(nome) {
+    return { nome, itens: 0, qtd: 0, cupons: new Set(), lojas: new Set(), clientes: new Set(), dias: new Set(), categorias: {} };
+}
+
+function somarAcumulado(acc, { qtd, cupom, loja, cliente, dia, cat }) {
+    acc.itens++;
+    acc.qtd += qtd;
+    if (cupom) acc.cupons.add(`${loja}|${cupom}`);
+    acc.lojas.add(loja);
+    if (cliente) acc.clientes.add(cliente);
+    if (dia) acc.dias.add(dia);
+    if (cat !== undefined) acc.categorias[cat] = (acc.categorias[cat] || 0) + 1;
+}
+
+const ordenarPorItens = (a, b) => b.itens - a.itens || b.qtd - a.qtd || String(a.nome).localeCompare(String(b.nome));
+
+// Itens (linhas com desconto), quantidade, cupons, lojas e clientes por tabela de desconto,
+// com as categorias, os produtos e as lojas de cada tabela. null sem .txt carregado.
+function agregarPorTabela(records) {
+    if (!temTabelasDesconto()) return null;
+
+    const temCliente = records.some(r => getFieldValue(r, 'cliente'));
+    const porTabela = {};
+
+    records.forEach(r => {
+        const num = getNumeroLoja(r);
+        const tabela = getTabelaPorNumero(num);
+        const loja = num !== null ? nomeLojaPorNumero(num) : `Loja ${getFieldValue(r, 'loja') || 'N/A'}`;
+        const cat = getFieldValue(r, 'categoria');
+        const produto = getFieldValue(r, 'produto');
+        const data = parseDateValue(getFieldValue(r, 'data'));
+        const qtdRaw = getFieldValue(r, 'qtd');
+        const reg = {
+            qtd: qtdRaw !== null ? parseStrToNum(qtdRaw) : 0,
+            cupom: getFieldValue(r, 'cupom'),
+            loja,
+            cliente: getFieldValue(r, 'cliente'),
+            dia: data ? data.toISOString().split('T')[0] : null,
+            cat
+        };
+
+        if (!porTabela[tabela]) {
+            porTabela[tabela] = { total: novoAcumuladoTabela(tabela), categorias: {}, produtos: {}, lojas: {} };
+        }
+        const t = porTabela[tabela];
+        somarAcumulado(t.total, reg);
+
+        if (!t.categorias[cat]) t.categorias[cat] = novoAcumuladoTabela(cat);
+        somarAcumulado(t.categorias[cat], reg);
+
+        if (produto) {
+            const chave = getChaveProduto(r);
+            if (!t.produtos[chave]) t.produtos[chave] = Object.assign(novoAcumuladoTabela(produto), { fabricante: getFieldValue(r, 'fabricante') });
+            somarAcumulado(t.produtos[chave], reg);
+        }
+
+        if (!t.lojas[loja]) t.lojas[loja] = Object.assign(novoAcumuladoTabela(loja), { numero: num });
+        somarAcumulado(t.lojas[loja], reg);
+    });
+
+    const resumir = acc => ({
+        nome: acc.nome,
+        itens: acc.itens,
+        qtd: acc.qtd,
+        cupons: acc.cupons.size,
+        lojas: acc.lojas.size,
+        clientes: acc.clientes.size,
+        dias: acc.dias.size,
+        topCategoria: Object.entries(acc.categorias).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
+    });
+
+    // Tabelas do .txt entram mesmo sem desconto no período (desde que passem no filtro)
+    const nomes = TABELAS_DESCONTO.tabelas.map(t => t.nome).filter(tabelaPassaFiltro);
+    if (porTabela[SEM_TABELA]) nomes.push(SEM_TABELA);
+
+    const tabelas = nomes.map(nome => {
+        const t = porTabela[nome] || { total: novoAcumuladoTabela(nome), categorias: {}, produtos: {}, lojas: {} };
+        const lojasDoTxt = nome === SEM_TABELA ? [] : TABELAS_DESCONTO.tabelas.find(x => x.nome === nome).lojas;
+        const lojasTabela = nome === SEM_TABELA ? t.total.lojas.size : lojasDoTxt.length;
+
+        // Lojas da tabela sem nenhum desconto no período entram no ranking com zero
+        lojasDoTxt.forEach(n => {
+            const loja = nomeLojaPorNumero(n);
+            if (!t.lojas[loja]) t.lojas[loja] = Object.assign(novoAcumuladoTabela(loja), { numero: n });
+        });
+
+        const categorias = Object.values(t.categorias).map(resumir).sort(ordenarPorItens);
+        categorias.forEach(c => { c.classe = classificarCategoria(c, temCliente); });
+
+        const total = resumir(t.total);
+        return {
+            ...total,
+            lojasAtivas: total.lojas,
+            lojasTabela,
+            itensPorLoja: lojasTabela ? total.itens / lojasTabela : 0,
+            categorias,
+            produtos: Object.values(t.produtos).map(p => ({ ...resumir(p), fabricante: p.fabricante }))
+                .sort((a, b) => b.lojas - a.lojas || b.clientes - a.clientes || ordenarPorItens(a, b)),
+            lojasRanking: Object.values(t.lojas).map(l => ({ ...resumir(l), numero: l.numero })).sort(ordenarPorItens)
+        };
+    }).sort((a, b) => (a.nome === SEM_TABELA) - (b.nome === SEM_TABELA) || ordenarPorItens(a, b));
+
+    return { tabelas, temCliente };
+}

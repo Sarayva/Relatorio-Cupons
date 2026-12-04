@@ -92,9 +92,11 @@ function getWeekStartDate(intervaloStr) {
     return new Date(year, month - 1, day).getTime();
 }
 
-function agruparPorSemanas(records) {
+// refRecords define o início/fim das semanas: com o filtro de tabela ativo, passa-se a
+// planilha inteira para as semanas não mudarem de intervalo ao filtrar
+function agruparPorSemanas(records, refRecords = records) {
     let allDates = [];
-    records.forEach(r => {
+    refRecords.forEach(r => {
         let dataRaw = getFieldValue(r, 'data');
         if (!dataRaw) return;
         let str = (dataRaw + "").trim().split(" ")[0];

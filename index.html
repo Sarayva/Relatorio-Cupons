@@ -940,6 +940,98 @@
             margin-top: 0.15rem;
         }
 
+        /* --- TABELAS DE DESCONTO --- */
+        .view-mode-filters {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem 1.5rem;
+        }
+
+        /* Filtro fica no canto direito da barra: abre para a esquerda */
+        #dropdown-ms-tabelas {
+            left: auto;
+            right: 0;
+        }
+
+        .alert.alert-warning {
+            background: rgba(252, 225, 0, 0.1);
+            border-color: rgba(252, 225, 0, 0.4);
+            color: #fce100;
+            margin-bottom: 1.5rem;
+        }
+
+        body.light-theme .alert.alert-warning {
+            background: #fef9c3;
+            border-color: #fde047;
+            color: #854d0e;
+        }
+
+        .tabelas-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 1200px) {
+            .tabelas-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        .tabelas-vazio {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1rem;
+            color: var(--text-muted);
+        }
+
+        .dot-tabela {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 0.45rem;
+            flex-shrink: 0;
+        }
+
+        .linha-clicavel {
+            cursor: pointer;
+        }
+
+        .linha-clicavel:hover td {
+            background: var(--header-bg);
+        }
+
+        .linha-zerada td {
+            color: var(--text-muted);
+        }
+
+        .tag-classe {
+            display: inline-block;
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            padding: 0.05rem 0.4rem;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+
+        .tag-classe.espalhado {
+            background: rgba(231, 76, 60, 0.15);
+            color: #e74c3c;
+            border: 1px solid rgba(231, 76, 60, 0.3);
+        }
+
+        .tag-classe.concentrado {
+            background: rgba(136, 135, 128, 0.15);
+            color: var(--text-muted);
+            border: 1px solid rgba(136, 135, 128, 0.35);
+        }
+
         /* --- DETALHE AO CLICAR NUM GRÁFICO --- */
         .drill-overlay {
             position: fixed;
@@ -1126,6 +1218,24 @@
                 <button id="tab-overview" class="view-tab active">📊 Visão Geral</button>
                 <button id="tab-comparison" class="view-tab">📈 Comparativo <span class="tab-badge">Novo</span></button>
             </div>
+            <div class="view-mode-filters">
+            <!-- FILTRO POR TABELA DE DESCONTO: vale para todo o painel (js/app.js) -->
+            <div id="filtro-tabelas" class="comparison-selectors hidden">
+                <span style="font-weight: 700;">Tabela de desconto:</span>
+                <div class="multi-select-container">
+                    <button type="button" class="multi-select-btn" id="btn-ms-tabelas">
+                        <span id="label-ms-tabelas">Todas as Tabelas</span>
+                        <span class="arrow">▼</span>
+                    </button>
+                    <div class="multi-select-dropdown hidden" id="dropdown-ms-tabelas">
+                        <div class="multi-select-actions">
+                            <button type="button" class="btn-ms-action" id="btn-all-tabelas">Selecionar Todas</button>
+                            <button type="button" class="btn-ms-action" id="btn-clear-tabelas">Limpar</button>
+                        </div>
+                        <div class="multi-select-options" id="options-ms-tabelas"></div>
+                    </div>
+                </div>
+            </div>
             <div id="comparison-selectors" class="comparison-selectors hidden">
                 <span style="font-weight: 700;">Semanas em Análise:</span>
                 <div class="multi-select-container">
@@ -1142,6 +1252,7 @@
                     </div>
                 </div>
             </div>
+            </div>
         </div>
 
         <div id="loader">
@@ -1150,6 +1261,9 @@
         </div>
 
         <main id="dashboard" class="hidden">
+            <!-- LOJAS DA PLANILHA QUE NÃO ESTÃO NO .TXT DAS TABELAS (cadastro faltando) -->
+            <div id="aviso-sem-tabela" class="alert alert-warning hidden"></div>
+
             <!-- TELA 1: VISÃO GERAL -->
             <div id="overview-view">
                 <div class="kpi-grid">
@@ -1237,6 +1351,31 @@
                     <div class="chart-card valor-only">
                         <div class="chart-header">Financeiro: Vendido x Margem x Desconto (Top 8)</div>
                         <div class="canvas-wrapper"><canvas id="chartFin"></canvas></div>
+                    </div>
+                </div>
+
+                <!-- RECORRÊNCIA POR TABELA DE DESCONTO (js/tabelas.js + renderTabelasDesconto) -->
+                <div class="rec-header">
+                    <h2>🏷️ Recorrência por Tabela de Desconto</h2>
+                    <span id="tabelas-legenda" class="rec-legenda"></span>
+                </div>
+                <div id="tabelas-vazio" class="chart-card tabelas-vazio">
+                    <span>Importe as tabelas de desconto para ver esta análise.</span>
+                    <label for="file-input-tabelas" class="btn-action btn-secondary">🏷️ Importar tabelas de desconto</label>
+                </div>
+                <div id="secao-tabelas" class="tabelas-grid hidden">
+                    <div class="chart-card">
+                        <div class="chart-header">Itens com desconto por tabela (nº de lojas · média de itens por loja)</div>
+                        <div class="canvas-wrapper"><canvas id="chartTabelas"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <div class="chart-header">Resumo por tabela <span class="rec-sub">· clique numa tabela para ver categorias, produtos e lojas</span></div>
+                        <div style="overflow-x: auto;">
+                            <table class="comp-table rec-table">
+                                <thead><tr><th>Tabela</th><th>Lojas</th><th>Cupons</th><th>Itens</th><th>Qtd</th><th>Itens/loja</th><th>Top 3 categorias</th></tr></thead>
+                                <tbody id="tbody-tabelas"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
