@@ -612,23 +612,22 @@ async function exportarExcelProfissional() {
             }
         };
 
-        const chartPairs = [
-            [
-                { id: 'chartLojas', title: '1. Ranking de Cupons por Loja' },
-                { id: 'chartVend', title: '2. Top Vendedores com Mais Cupons' }
-            ],
-            [
-                { id: 'chartCat', title: '3. Distribuição por Categoria de Produto' },
-                { id: 'chartLinhas', title: '4. Distribuição por Linha de Medicamentos' }
-            ],
-            [
-                { id: 'chartDias', title: '5. Média de Cupons por Dia da Semana' },
-                { id: 'chartProdutos', title: '6. Top Produtos com Desconto' }
-            ]
+        const listaGraficos = [
+            { id: 'chartLojas', title: 'Ranking de Cupons por Loja' },
+            { id: 'chartVend', title: 'Top Vendedores com Mais Cupons' },
+            { id: 'chartCat', title: 'Distribuição por Categoria de Produto' },
+            { id: 'chartLinhas', title: 'Distribuição por Linha de Medicamentos' },
+            { id: 'chartDias', title: 'Média de Cupons por Dia da Semana' },
+            { id: 'chartProdutos', title: 'Top Produtos com Desconto' },
+            ...(comTabela && chartsObj.chartTabelas ? [{ id: 'chartTabelas', title: 'Itens com Desconto por Tabela (nº de lojas · itens por loja)' }] : []),
+            ...(mostrarValores ? [{ id: 'chartFin', title: 'Análise Financeira: Vendido vs Margem vs Desconto' }] : [])
         ];
-        if (mostrarValores) {
-            chartPairs.push([{ id: 'chartFin', title: '7. Análise Financeira: Vendido vs Margem vs Desconto' }]);
-        }
+        // Numera e agrupa de 2 em 2 (esquerda/direita)
+        const chartPairs = [];
+        listaGraficos.forEach((g, i) => {
+            const item = { ...g, title: `${i + 1}. ${g.title}` };
+            if (i % 2 === 0) chartPairs.push([item]); else chartPairs[chartPairs.length - 1].push(item);
+        });
 
         let startRow = 1;
 
