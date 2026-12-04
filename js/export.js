@@ -359,10 +359,76 @@ async function exportarExcelProfissional() {
         // 5d. ABAS POR TABELA DE DESCONTO (só com o .txt das tabelas carregado)
         if (comTabela) {
             addSheetTabela('Por Tabela',
-                ['Posição', 'Tabela de desconto', 'Lojas na Tabela', 'Lojas com Desconto', 'Qtd. Cupons', 'Itens com Desconto', 'Qtd. Vendida', 'Itens por Loja', 'Top 3 Categorias (itens)'],
-                porTabela.tabelas.map((tb, idx) => [idx + 1, tb.nome, tb.lojasTabela, tb.lojasAtivas, tb.cupons, tb.itens, tb.qtd, tb.itensPorLoja,
-                    tb.categorias.slice(0, 3).map(c => `${c.nome} (${c.itens}, ${c.classe.toLowerCase()})`).join('; ')]),
+                ['Posição', 'Tabela de desconto', 'Lojas na Tabela', 'Lojas com Desconto', 'Qtd. Cupons', 'Itens com Desconto', 'Qtd. Vendida', 'Itens por Loja'],
+                porTabela.tabelas.map((tb, idx) => [idx + 1, tb.nome, tb.lojasTabela, tb.lojasAtivas, tb.cupons, tb.itens, tb.qtd, tb.itensPorLoja]),
                 { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0.0' });
+
+            // Categorias e produtos de cada tabela, uma linha por item. A tabela se repete em
+            // toda linha para o filtro do Excel funcionar; a cor de fundo muda a cada tabela.
+            const temCliente = porTabela.temCliente;
+            const addSheetBlocosTabela = (nome, cabecalho, linhas, formatos = {}, colunasCor = {}) => {
+                const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }] });
+                formatHeaderRow(ws.addRow(cabecalho));
+                ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cabecalho.length } };
+                let bloco = -1, tabelaAnterior = null;
+                linhas.forEach(({ tabela, valores }) => {
+                    const novaTabela = tabela !== tabelaAnterior;
+                    if (novaTabela) { bloco++; tabelaAnterior = tabela; }
+                    const row = ws.addRow(valores);
+                    const bg = bloco % 2 === 0 ? 'FFFFFFFF' : 'FFF2F4F7';
+                    for (let c = 1; c <= cabecalho.length; c++) {
+                        const cell = row.getCell(c);
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+                        cell.font = { name: 'Segoe UI', size: 10, bold: c === 1 };
+                        cell.border = {
+                            ...THIN_BORDER,
+                            ...(novaTabela ? { top: { style: 'medium', color: { argb: 'FF922B21' } } } : {})
+                        };
+                        if (formatos[c]) cell.numFmt = formatos[c];
+                        const cor = colunasCor[c]?.(cell.value);
+                        if (cor) cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: cor } };
+                    }
+                });
+                autoFitColumns(ws);
+                return ws;
+            };
+
+            // Espalhado (várias lojas/clientes) indica preço; Concentrado indica caso de cliente/loja
+            const corClasse = v => v === 'Espalhado' ? 'FFC0392B' : v === 'Concentrado' ? 'FF1F618D' : null;
+
+            const linhasCat = [];
+            porTabela.tabelas.forEach(tb => tb.categorias.forEach((c, idx) => linhasCat.push({
+                tabela: tb.nome,
+                valores: [tb.nome, idx + 1, c.nome, c.itens, tb.itens ? c.itens / tb.itens : 0, c.qtd, c.cupons, c.lojas,
+                    ...(temCliente ? [c.clientes] : []), c.classe]
+            })));
+            const cc = temCliente ? 1 : 0;
+            addSheetBlocosTabela('Por Tabela - Categorias',
+                ['Tabela de desconto', 'Pos.', 'Categoria', 'Itens com Desconto', '% dos Itens da Tabela', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                    ...(temCliente ? ['Qtd. Clientes'] : []), 'Classificação'],
+                linhasCat,
+                { 4: '#,##0', 5: '0.0%', 6: '#,##0', 7: '#,##0', 8: '#,##0', ...(temCliente ? { 9: '#,##0' } : {}) },
+                { [9 + cc]: corClasse });
+
+            // Produtos na ordem tabela -> categoria (mesma ordem da aba de categorias) -> itens
+            const linhasProd = [];
+            porTabela.tabelas.forEach(tb => {
+                const ordemCat = new Map(tb.categorias.map((c, i) => [c.nome, i]));
+                [...tb.produtos]
+                    .sort((a, b) => (ordemCat.get(a.topCategoria) ?? 1e9) - (ordemCat.get(b.topCategoria) ?? 1e9) ||
+                        b.itens - a.itens || b.qtd - a.qtd || String(a.nome).localeCompare(String(b.nome)))
+                    .forEach(p => linhasProd.push({
+                        tabela: tb.nome,
+                        valores: [tb.nome, p.topCategoria, p.cod, p.nome, p.fabricante || '', p.itens, p.qtd, p.cupons, p.lojas,
+                            ...(temCliente ? [p.clientes] : [])]
+                    }));
+            });
+            addSheetBlocosTabela('Por Tabela - Produtos',
+                ['Tabela de desconto', 'Categoria', 'Cód. Interno', 'Produto', 'Fabricante', 'Itens com Desconto', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                    ...(temCliente ? ['Qtd. Clientes'] : [])],
+                linhasProd,
+                // Código como texto: evita notação científica no Excel
+                { 3: '@', 6: '#,##0', 7: '#,##0', 8: '#,##0', 9: '#,##0', ...(temCliente ? { 10: '#,##0' } : {}) });
 
             // Matriz do Comparativo (períodos selecionados); planilha sem datas usa o total da Visão Geral
             const periodosExp = (typeof GLOBAL_SELECTED_WEEKS !== 'undefined' && GLOBAL_SELECTED_WEEKS.length) ? GLOBAL_SELECTED_WEEKS : Object.keys(GLOBAL_SEMANAS_MAP);
