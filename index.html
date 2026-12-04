@@ -1095,6 +1095,12 @@
             cursor: pointer;
         }
 
+        .drill-acoes {
+            display: flex;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+
         .drill-body {
             overflow-y: auto;
             padding: 0 1.25rem 1.25rem;
@@ -1559,7 +1565,10 @@
                     <h3 id="drill-title"></h3>
                     <span id="drill-sub" class="rec-legenda"></span>
                 </div>
-                <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
+                <div class="drill-acoes">
+                    <button id="drill-voltar" class="drill-close hidden" title="Voltar à tela anterior">← Voltar</button>
+                    <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
+                </div>
             </div>
             <div id="drill-body" class="drill-body"></div>
         </div>
