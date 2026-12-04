@@ -7,7 +7,7 @@
 //   PATCH: correção de bug
 // Ao alterar, registre a mudança no CHANGELOG.md.
 
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.5.0';
 
 function renderAppVersion() {
     document.querySelectorAll('[data-app-version]').forEach(el => {
