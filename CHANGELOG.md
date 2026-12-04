@@ -6,6 +6,25 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.3.0] - 2026-12-04
+
+### Adicionado
+- Análise por tabela de desconto (PRIME, FLEX, POPULAR, cidades...):
+  - Importação do .txt que liga cada loja à sua tabela
+    (`NOME DA TABELA; 3, 4, 6, 7`), salvo no navegador. Arquivo com loja
+    em mais de uma tabela é recusado.
+  - Status "Tabelas carregadas em ... – N lojas" na tela inicial e no
+    cabeçalho, com a lista tabela → lojas.
+  - Filtro "Tabela de desconto" que vale para todo o painel.
+  - Visão Geral: recorrência por tabela (gráfico e resumo) e detalhe com
+    top categorias, produtos e ranking das lojas. Categorias marcadas como
+    "Espalhado" (indica preço) ou "Concentrado" (caso de cliente/loja).
+  - Comparativo: itens por tabela entre os períodos, com variação e a
+    categoria que mais cresceu, e matriz Categoria x Tabela.
+  - Excel: abas "Por Tabela" e "Tabela x Categoria" e coluna com a
+    tabela de desconto nas abas com loja.
+  - Aviso das lojas da planilha que não estão em nenhuma tabela.
+
 ## [1.2.2] - 2026-11-30
 
 ### Corrigido
