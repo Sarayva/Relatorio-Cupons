@@ -509,7 +509,10 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 2: COMPARATIVO POR VENDEDOR
                 const rHVend = wsComp.getRow(rIdx);
-                rHVend.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR VENDEDOR`;
+                const LIMITE_VEND = 20;
+                const totVendComp = compMultiRes.vendedores.length;
+                rHVend.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR VENDEDOR` +
+                    (totVendComp > LIMITE_VEND ? ` (TOP ${LIMITE_VEND} DE ${totVendComp}; LISTA COMPLETA NA ABA "POR VENDEDOR")` : '');
                 rHVend.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
                 titulosSecao.add(rIdx);
                 rIdx++;
@@ -519,7 +522,7 @@ async function exportarExcelProfissional() {
                 formatHeaderRow(hCompVend);
                 rIdx++;
 
-                compMultiRes.vendedores.slice(0, 20).forEach(v => {
+                compMultiRes.vendedores.slice(0, LIMITE_VEND).forEach(v => {
                     const row = wsComp.getRow(rIdx);
                     row.values = [v.vend, ...sems.map(s => v.porSemana[s] || 0), v.total];
                     for (let c = 2; c <= sems.length + 2; c++) {
