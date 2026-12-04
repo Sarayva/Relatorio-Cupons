@@ -143,13 +143,15 @@ function agruparPorSemanas(records, refRecords = records) {
                 margemTotal: 0,
                 sumPctDesc: 0,
                 countPct: 0,
-                tabelas: {}
+                tabelas: {},
+                registros: []
             };
         }
 
         let sem = semanasMap[intervalo];
         let nr = getFieldValue(r, 'cupom');
         if (nr) sem.cupons.add(nr);
+        sem.registros.push(r);
         acumularTabelaPeriodo(sem, r);
 
         let codF = parseInt(getFieldValue(r, 'loja'));
@@ -211,7 +213,8 @@ function fundirSemanas(semanasMap, keysArray) {
         margemTotal: 0,
         sumPctDesc: 0,
         countPct: 0,
-        tabelas: {}
+        tabelas: {},
+        registros: []
     };
 
     validKeys.forEach(k => {
@@ -219,6 +222,7 @@ function fundirSemanas(semanasMap, keysArray) {
         if (!sem) return;
 
         sem.cupons.forEach(c => merged.cupons.add(c));
+        merged.registros.push(...(sem.registros || []));
 
         Object.keys(sem.lojas).forEach(loja => {
             if (!merged.lojas[loja]) merged.lojas[loja] = new Set();
@@ -479,13 +483,16 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         margemTotal: 0,
         sumPctDesc: 0,
         countPct: 0,
-        tabelas: {}
+        tabelas: {},
+        // Linhas da planilha do período: usadas no detalhe ao clicar no comparativo
+        registros: []
     });
 
     const processarMes = (recs, targetMap) => {
         recs.forEach(r => {
             let nr = getFieldValue(r, 'cupom');
             if (nr) targetMap.cupons.add(nr);
+            targetMap.registros.push(r);
             acumularTabelaPeriodo(targetMap, r);
 
             let codF = parseInt(getFieldValue(r, 'loja'));
