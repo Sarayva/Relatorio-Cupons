@@ -365,7 +365,7 @@ async function processFile(file) {
             optionsContainer.innerHTML = listaSemanas.map((s) => `
                 <label class="ms-option-label">
                     <input type="checkbox" value="${s}" checked>
-                    <span>${s}</span>
+                    <span>${s}${ehPeriodoParcial(GLOBAL_SEMANAS_MAP[s]) ? ` <span class="rec-sub">(${rotuloDiasPeriodo(GLOBAL_SEMANAS_MAP[s])})</span>` : ''}</span>
                 </label>
             `).join('');
 

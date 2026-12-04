@@ -84,6 +84,26 @@ function getWeekPeriod(dateStr, minDateObj = null, maxDateObj = null) {
     return { chave, inicio: startDt, fim: endDt };
 }
 
+// Duração do período em dias (inclui início e fim); null sem datas
+function diasDoPeriodo(periodo) {
+    if (!periodo?.inicio || !periodo?.fim) return null;
+    return Math.round((periodo.fim - periodo.inicio) / 86400000) + 1;
+}
+
+// Semana com menos de 7 dias (normalmente a última da planilha)
+function ehPeriodoParcial(periodo) {
+    const dias = diasDoPeriodo(periodo);
+    return periodo?.tipo === 'semana' && dias !== null && dias < 7;
+}
+
+// "7 dias", "31 dias" ou "parcial · 3 dias"
+function rotuloDiasPeriodo(periodo) {
+    const dias = diasDoPeriodo(periodo);
+    if (dias === null) return '';
+    const txt = `${dias} dia${dias === 1 ? '' : 's'}`;
+    return ehPeriodoParcial(periodo) ? `parcial · ${txt}` : txt;
+}
+
 // Ordena chaves de período pela data de início guardada no período (com o ano).
 // Sem ela (chave antiga), cai na leitura do texto "dd/mm a dd/mm".
 function ordenarPeriodos(chaves, periodosMap) {
@@ -339,7 +359,10 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
             descontoTotal: sem.descontoTotal,
             margemTotal: sem.margemTotal,
             pctDesc: pctDesc,
-            deltaPrev: deltaPrev
+            deltaPrev: deltaPrev,
+            dias: diasDoPeriodo(sem),
+            parcial: ehPeriodoParcial(sem),
+            rotuloDias: rotuloDiasPeriodo(sem)
         };
     }).filter(Boolean);
 
@@ -630,7 +653,9 @@ function renderComparativoDashboard(compMultiRes) {
     if (tbodyEvol) {
         tbodyEvol.innerHTML = compMultiRes.evolucaoSemanal.map(ev => `
             <tr>
-                <td><strong>📅 ${ev.semana}</strong></td>
+                <td><strong>📅 ${ev.semana}</strong>${ev.rotuloDias
+                    ? `<div>${ev.parcial ? `<span class="tag-classe parcial" title="Período com menos de 7 dias: compare pela média por dia">${ev.rotuloDias}</span>` : `<span class="rec-sub">${ev.rotuloDias}</span>`}</div>`
+                    : ''}</td>
                 <td><strong>${ev.cupons.toLocaleString('pt-BR')}</strong> cupons</td>
                 <td class="valor-only">R$ ${ev.vendaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="valor-only" style="color: var(--color-red);">R$ ${ev.descontoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
