@@ -6,6 +6,17 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.5.0] - 2026-12-04
+
+### Adicionado
+- Detalhe da tabela de desconto (Visão Geral): clicar numa categoria
+  abre os produtos dela na tabela; num produto ou numa loja, os cupons.
+  Botão "← Voltar" para retornar ao nível anterior.
+- Comparativo: clicar numa tabela de desconto abre categorias, lojas e
+  produtos período a período, com variação. Clicar num número da
+  matriz Categoria x Tabela abre os produtos daquela categoria na
+  tabela.
+
 ## [1.4.1] - 2026-12-04
 
 ### Alterado
