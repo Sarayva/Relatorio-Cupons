@@ -347,7 +347,7 @@ async function processFile(file) {
         GLOBAL_SEMANAS_MAP = agruparPorSemanas(GLOBAL_RECORDS, records);
 
         // Ordenar semanas cronologicamente (da menor data para a maior)
-        const listaSemanas = Object.keys(GLOBAL_SEMANAS_MAP).sort((a, b) => getWeekStartDate(a) - getWeekStartDate(b));
+        const listaSemanas = ordenarPeriodos(Object.keys(GLOBAL_SEMANAS_MAP), GLOBAL_SEMANAS_MAP);
 
         const viewModeBar = document.getElementById('view-mode-bar');
         const selectBase = document.getElementById('select-week-base');
@@ -365,7 +365,7 @@ async function processFile(file) {
             optionsContainer.innerHTML = listaSemanas.map((s) => `
                 <label class="ms-option-label">
                     <input type="checkbox" value="${s}" checked>
-                    <span>${s}</span>
+                    <span>${s}${ehPeriodoParcial(GLOBAL_SEMANAS_MAP[s]) ? ` <span class="rec-sub">(${rotuloDiasPeriodo(GLOBAL_SEMANAS_MAP[s])})</span>` : ''}</span>
                 </label>
             `).join('');
 

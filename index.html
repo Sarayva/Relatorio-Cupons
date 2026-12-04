@@ -1005,6 +1005,15 @@
             background: var(--header-bg);
         }
 
+        .celula-clicavel {
+            cursor: pointer;
+        }
+
+        .celula-clicavel:hover {
+            outline: 2px solid var(--accent, #0078d4);
+            outline-offset: -2px;
+        }
+
         .linha-zerada td {
             color: var(--text-muted);
         }
@@ -1024,6 +1033,13 @@
             background: rgba(231, 76, 60, 0.15);
             color: #e74c3c;
             border: 1px solid rgba(231, 76, 60, 0.3);
+        }
+
+        .tag-classe.parcial {
+            background: rgba(243, 156, 18, 0.15);
+            color: #f39c12;
+            border: 1px solid rgba(243, 156, 18, 0.35);
+            text-transform: none;
         }
 
         .tag-classe.concentrado {
@@ -1093,6 +1109,12 @@
             font-size: 1rem;
             padding: 0.3rem 0.65rem;
             cursor: pointer;
+        }
+
+        .drill-acoes {
+            display: flex;
+            gap: 0.5rem;
+            flex-shrink: 0;
         }
 
         .drill-body {
@@ -1461,11 +1483,13 @@
                                 <tr>
                                     <th>Semana / Período</th>
                                     <th>Cupons Emitidos</th>
+                                    <th title="Cupons divididos pelos dias úteis (seg. a sex.) com pelo menos um cupom; feriados sem movimento ficam fora">Cupons / Dia Útil</th>
                                     <th class="valor-only">Total Vendido</th>
                                     <th class="valor-only">Desconto (R$)</th>
                                     <th class="valor-only">% Desconto</th>
                                     <th class="valor-only">Margem Bruta</th>
                                     <th>Evolução (vs Sem. Ant.)</th>
+                                    <th title="Variação da média de cupons por dia útil com venda: compara períodos de tamanhos diferentes">Evolução por Dia Útil</th>
                                 </tr>
                             </thead>
                             <tbody id="tbody-comp-evolucao"></tbody>
@@ -1499,7 +1523,7 @@
                 </div>
                 <div id="comp-tabelas-secao" class="hidden">
                     <div class="chart-card" style="margin-top: 1.5rem;">
-                        <div class="chart-header">🏷️ Por Tabela de Desconto <span class="rec-sub">· itens com desconto por período</span></div>
+                        <div class="chart-header">🏷️ Por Tabela de Desconto <span class="rec-sub">· itens com desconto por período · clique numa tabela para ver o detalhe</span></div>
                         <div style="overflow-x: auto;">
                             <table class="comp-table">
                                 <thead id="thead-comp-tabelas"></thead>
@@ -1559,7 +1583,10 @@
                     <h3 id="drill-title"></h3>
                     <span id="drill-sub" class="rec-legenda"></span>
                 </div>
-                <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
+                <div class="drill-acoes">
+                    <button id="drill-voltar" class="drill-close hidden" title="Voltar à tela anterior">← Voltar</button>
+                    <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
+                </div>
             </div>
             <div id="drill-body" class="drill-body"></div>
         </div>

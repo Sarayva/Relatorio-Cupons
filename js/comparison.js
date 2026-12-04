@@ -29,6 +29,12 @@ function formatPctBR(num) {
 }
 
 function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
+    return getWeekPeriod(dateStr, minDateObj, maxDateObj)?.chave || null;
+}
+
+// Período (bloco de 7 dias) de uma data: { chave: "dd/mm a dd/mm", inicio, fim } com o ano
+// real em inicio/fim, usado para ordenar sem depender do ano atual
+function getWeekPeriod(dateStr, minDateObj = null, maxDateObj = null) {
     if (!dateStr) return null;
     let str = (dateStr + "").trim().split(" ")[0];
     let parts = str.split('/');
@@ -50,7 +56,7 @@ function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
         let sunday = new Date(monday);
         sunday.setDate(monday.getDate() + 6);
         const fmt = (dt) => String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
-        return `${fmt(monday)} a ${fmt(sunday)}`;
+        return { chave: `${fmt(monday)} a ${fmt(sunday)}`, inicio: monday, fim: sunday };
     }
 
     // Normaliza para início do dia (00:00:00) para evitar problemas de fuso/horário
@@ -74,10 +80,71 @@ function getWeekInterval(dateStr, minDateObj = null, maxDateObj = null) {
     }
 
     const fmt = (dt) => String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
-    if (startDt.getTime() === endDt.getTime()) {
-        return `${fmt(startDt)}`;
-    }
-    return `${fmt(startDt)} a ${fmt(endDt)}`;
+    const chave = startDt.getTime() === endDt.getTime() ? fmt(startDt) : `${fmt(startDt)} a ${fmt(endDt)}`;
+    return { chave, inicio: startDt, fim: endDt };
+}
+
+// Duração do período em dias (inclui início e fim); null sem datas
+function diasDoPeriodo(periodo) {
+    if (!periodo?.inicio || !periodo?.fim) return null;
+    return Math.round((periodo.fim - periodo.inicio) / 86400000) + 1;
+}
+
+// Dias úteis (segunda a sexta) com pelo menos um cupom: base da média por dia.
+// Sábado e domingo quase não têm desconto e, se contassem como dia, um sábado com
+// 1 cupom pesaria igual a uma quarta cheia. Os cupons deles continuam no total.
+// Feriados sem movimento ficam fora sozinhos, sem calendário de feriados.
+function registrarDiaUtilVenda(periodo, r) {
+    const d = parseDateValue(getFieldValue(r, 'data'));
+    if (!d || d.getDay() === 0 || d.getDay() === 6) return;
+    periodo.diasUteisVenda.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+}
+
+function diasUteisComVenda(periodo) {
+    return periodo?.diasUteisVenda ? periodo.diasUteisVenda.size : null;
+}
+
+// Semana com menos de 7 dias (normalmente a última da planilha)
+function ehPeriodoParcial(periodo) {
+    const dias = diasDoPeriodo(periodo);
+    return periodo?.tipo === 'semana' && dias !== null && dias < 7;
+}
+
+// "7 dias · 5 úteis c/ venda" ou "parcial · 2 dias · 2 úteis c/ venda"
+function rotuloDiasPeriodo(periodo) {
+    const dias = diasDoPeriodo(periodo);
+    if (dias === null) return '';
+    const comVenda = diasUteisComVenda(periodo);
+    const txt = `${dias} dia${dias === 1 ? '' : 's'}` + (comVenda !== null ? ` · ${comVenda} úte${comVenda === 1 ? 'il' : 'is'} c/ venda` : '');
+    return ehPeriodoParcial(periodo) ? `parcial · ${txt}` : txt;
+}
+
+// Ordena chaves de período pela data de início guardada no período (com o ano).
+// Sem ela (chave antiga), cai na leitura do texto "dd/mm a dd/mm".
+function ordenarPeriodos(chaves, periodosMap) {
+    const inicio = k => periodosMap?.[k]?.inicio?.getTime?.() ?? getWeekStartDate(k);
+    return [...chaves].sort((a, b) => inicio(a) - inicio(b));
+}
+
+// Início/fim a partir de um rótulo "dd/mm/aa a dd/mm/aa" (nome do arquivo no modo mensal)
+function intervaloDoRotulo(rotulo) {
+    const datas = [...String(rotulo || '').matchAll(/(\d{2})\/(\d{2})\/(\d{2})/g)]
+        .map(m => new Date(2000 + Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    if (!datas.length) return null;
+    return { inicio: datas[0], fim: datas[datas.length - 1] };
+}
+
+// Início/fim pelas datas das próprias linhas da planilha
+function intervaloDosRegistros(records) {
+    let inicio = null, fim = null;
+    records.forEach(r => {
+        const d = parseDateValue(getFieldValue(r, 'data'));
+        if (!d) return;
+        const dia = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (!inicio || dia < inicio) inicio = dia;
+        if (!fim || dia > fim) fim = dia;
+    });
+    return inicio ? { inicio, fim } : null;
 }
 
 function getWeekStartDate(intervaloStr) {
@@ -127,12 +194,16 @@ function agruparPorSemanas(records, refRecords = records) {
 
     records.forEach(r => {
         let dataRaw = getFieldValue(r, 'data');
-        let intervalo = getWeekInterval(dataRaw, minDateObj, maxDateObj);
-        if (!intervalo) return;
+        const periodo = getWeekPeriod(dataRaw, minDateObj, maxDateObj);
+        if (!periodo) return;
+        const intervalo = periodo.chave;
 
         if (!semanasMap[intervalo]) {
             semanasMap[intervalo] = {
                 intervalo: intervalo,
+                tipo: 'semana',
+                inicio: periodo.inicio,
+                fim: periodo.fim,
                 cupons: new Set(),
                 lojas: {},
                 vendedores: {},
@@ -143,13 +214,17 @@ function agruparPorSemanas(records, refRecords = records) {
                 margemTotal: 0,
                 sumPctDesc: 0,
                 countPct: 0,
-                tabelas: {}
+                tabelas: {},
+                registros: [],
+                diasUteisVenda: new Set()
             };
         }
 
         let sem = semanasMap[intervalo];
         let nr = getFieldValue(r, 'cupom');
         if (nr) sem.cupons.add(nr);
+        sem.registros.push(r);
+        registrarDiaUtilVenda(sem, r);
         acumularTabelaPeriodo(sem, r);
 
         let codF = parseInt(getFieldValue(r, 'loja'));
@@ -211,7 +286,9 @@ function fundirSemanas(semanasMap, keysArray) {
         margemTotal: 0,
         sumPctDesc: 0,
         countPct: 0,
-        tabelas: {}
+        tabelas: {},
+        registros: [],
+        diasUteisVenda: new Set()
     };
 
     validKeys.forEach(k => {
@@ -219,6 +296,8 @@ function fundirSemanas(semanasMap, keysArray) {
         if (!sem) return;
 
         sem.cupons.forEach(c => merged.cupons.add(c));
+        merged.registros.push(...(sem.registros || []));
+        (sem.diasUteisVenda || []).forEach(d => merged.diasUteisVenda.add(d));
 
         Object.keys(sem.lojas).forEach(loja => {
             if (!merged.lojas[loja]) merged.lojas[loja] = new Set();
@@ -262,7 +341,7 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
     if (!semanasMap || !selectedWeekKeys || selectedWeekKeys.length === 0) return null;
 
     // Ordena as semanas selecionadas cronologicamente
-    const semanasOrdenadas = [...selectedWeekKeys].sort((a, b) => getWeekStartDate(a) - getWeekStartDate(b));
+    const semanasOrdenadas = ordenarPeriodos(selectedWeekKeys, semanasMap);
 
     // 1. EVOLUÇÃO SEMANAL (KPIs E TABELA EVOLUTIVA)
     let cuponsTotaisSet = new Set();
@@ -285,10 +364,21 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
 
         let pctDesc = sem.countPct ? (sem.sumPctDesc / sem.countPct) : 0;
         let deltaPrev = 0;
+        // Média por dia útil com venda: compara períodos de tamanhos e composições diferentes
+        // (semana parcial sem fim de semana, meses com mais ou menos dias úteis e feriados)
+        const dias = diasDoPeriodo(sem);
+        const diasUteisVenda = diasUteisComVenda(sem);
+        const cuponsDia = diasUteisVenda ? sem.cupons.size / diasUteisVenda : null;
+        let deltaDiaPrev = null;
         if (idx > 0) {
             const prevSem = semanasMap[semanasOrdenadas[idx - 1]];
             if (prevSem && prevSem.cupons.size > 0) {
                 deltaPrev = ((sem.cupons.size - prevSem.cupons.size) / prevSem.cupons.size) * 100;
+            }
+            const diasPrev = diasUteisComVenda(prevSem);
+            if (cuponsDia !== null && diasPrev && prevSem.cupons.size > 0) {
+                const prevDia = prevSem.cupons.size / diasPrev;
+                deltaDiaPrev = ((cuponsDia - prevDia) / prevDia) * 100;
             }
         }
 
@@ -299,7 +389,13 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
             descontoTotal: sem.descontoTotal,
             margemTotal: sem.margemTotal,
             pctDesc: pctDesc,
-            deltaPrev: deltaPrev
+            deltaPrev: deltaPrev,
+            dias,
+            diasUteisVenda,
+            cuponsDia,
+            deltaDiaPrev,
+            parcial: ehPeriodoParcial(sem),
+            rotuloDias: rotuloDiasPeriodo(sem)
         };
     }).filter(Boolean);
 
@@ -479,13 +575,18 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         margemTotal: 0,
         sumPctDesc: 0,
         countPct: 0,
-        tabelas: {}
+        tabelas: {},
+        // Linhas da planilha do período: usadas no detalhe ao clicar no comparativo
+        registros: [],
+        diasUteisVenda: new Set()
     });
 
     const processarMes = (recs, targetMap) => {
         recs.forEach(r => {
             let nr = getFieldValue(r, 'cupom');
             if (nr) targetMap.cupons.add(nr);
+            targetMap.registros.push(r);
+            registrarDiaUtilVenda(targetMap, r);
             acumularTabelaPeriodo(targetMap, r);
 
             let codF = parseInt(getFieldValue(r, 'loja'));
@@ -522,8 +623,11 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         });
     };
 
-    const mapA = novoPeriodo(labelMesA);
-    const mapB = novoPeriodo(labelMesB);
+    // Início/fim de cada mês: pelas datas do nome do arquivo; sem elas, pelas datas da planilha
+    const comIntervalo = (map, label, recs) => Object.assign(map, { tipo: 'mes' },
+        intervaloDoRotulo(label) || intervaloDosRegistros(recs) || {});
+    const mapA = comIntervalo(novoPeriodo(labelMesA), labelMesA, recordsA);
+    const mapB = comIntervalo(novoPeriodo(labelMesB), labelMesB, recordsB);
     processarMes(recordsA, mapA);
     processarMes(recordsB, mapB);
 
@@ -584,8 +688,11 @@ function renderComparativoDashboard(compMultiRes) {
     if (tbodyEvol) {
         tbodyEvol.innerHTML = compMultiRes.evolucaoSemanal.map(ev => `
             <tr>
-                <td><strong>📅 ${ev.semana}</strong></td>
+                <td><strong>📅 ${ev.semana}</strong>${ev.rotuloDias
+                    ? `<div>${ev.parcial ? `<span class="tag-classe parcial" title="Período com menos de 7 dias: compare pela média por dia">${ev.rotuloDias}</span>` : `<span class="rec-sub">${ev.rotuloDias}</span>`}</div>`
+                    : ''}</td>
                 <td><strong>${ev.cupons.toLocaleString('pt-BR')}</strong> cupons</td>
+                <td>${ev.cuponsDia === null ? '<span class="rec-sub">—</span>' : ev.cuponsDia.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
                 <td class="valor-only">R$ ${ev.vendaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="valor-only" style="color: var(--color-red);">R$ ${ev.descontoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="valor-only" style="color: var(--color-red);">${formatPctBR(ev.pctDesc)}</td>
@@ -595,6 +702,7 @@ function renderComparativoDashboard(compMultiRes) {
                         ${ev.deltaPrev !== 0 ? formatDeltaPct(ev.deltaPrev) : '-'}
                     </span>
                 </td>
+                <td>${ev.deltaDiaPrev === null ? '<span class="rec-sub">—</span>' : badgeVariacaoHtml(ev.deltaDiaPrev)}</td>
             </tr>
         `).join('');
     }
@@ -706,6 +814,13 @@ function renderComparativoDashboard(compMultiRes) {
 
 const MATRIZ_LIMITE_LINHAS = 30;
 
+// Selo de variação % (vermelho = mais itens com desconto, verde = menos)
+function badgeVariacaoHtml(v) {
+    if (v === null) return '<span class="rec-sub">—</span>';
+    if (v === Infinity) return '<span class="delta-badge red">novo</span>';
+    return `<span class="delta-badge ${v > 0 ? 'red' : v < 0 ? 'green' : 'neutral'}">${v !== 0 ? formatDeltaPct(v) : '0,0%'}</span>`;
+}
+
 // "Por tabela de desconto" (período a período + variação) e matriz Categoria x Tabela
 function renderComparativoTabelas(compMultiRes) {
     const temDados = !!compMultiRes.tabelas;
@@ -716,6 +831,8 @@ function renderComparativoTabelas(compMultiRes) {
     const semanas = compMultiRes.semanasSelecionadas;
     const comparavel = semanas.length >= 2;
     const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+    // Períodos usados pelo detalhe ao clicar (drilldown.js)
+    COMP_TABELAS_PERIODOS = [...semanas];
 
     const thead = document.getElementById('thead-comp-tabelas');
     if (thead) {
@@ -730,25 +847,23 @@ function renderComparativoTabelas(compMultiRes) {
         `;
     }
 
-    const badgeVariacao = v => {
-        if (v === null) return '<span class="rec-sub">—</span>';
-        if (v === Infinity) return '<span class="delta-badge red">novo</span>';
-        return `<span class="delta-badge ${v > 0 ? 'red' : v < 0 ? 'green' : 'neutral'}">${v !== 0 ? formatDeltaPct(v) : '0,0%'}</span>`;
-    };
-
     const tbody = document.getElementById('tbody-comp-tabelas');
     if (tbody) {
-        tbody.innerHTML = compMultiRes.tabelas.map(t => `
-            <tr>
+        tbody.innerHTML = compMultiRes.tabelas.map((t, idx) => `
+            <tr class="linha-clicavel" data-idx="${idx}" title="Ver categorias, lojas e produtos da tabela período a período">
                 <td><span class="dot-tabela" style="background:${getCorTabela(t.tabela)}"></span><strong>${escapeHtml(t.tabela)}</strong></td>
                 ${semanas.map(s => `<td>${fmt(t.porSemana[s])} itens</td>`).join('')}
                 <td><strong>${fmt(t.total)}</strong></td>
-                <td>${badgeVariacao(t.variacao)}</td>
+                <td>${badgeVariacaoHtml(t.variacao)}</td>
                 <td>${t.catMaisCresceu
                     ? `${escapeHtml(t.catMaisCresceu.cat)} <span class="rec-sub">(+${fmt(t.catMaisCresceu.delta)}: ${fmt(t.catMaisCresceu.de)} → ${fmt(t.catMaisCresceu.para)})</span>`
                     : `<span class="rec-sub">${comparavel ? 'nenhuma cresceu' : 'selecione 2+ períodos'}</span>`}</td>
             </tr>
         `).join('') || `<tr><td colspan="${semanas.length + 4}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+        tbody.onclick = e => {
+            const tr = e.target.closest('tr[data-idx]');
+            if (tr) abrirDetalheTabelaComparativo(compMultiRes.tabelas[Number(tr.dataset.idx)].tabela);
+        };
     }
 
     const matriz = compMultiRes.matrizCatTabela;
@@ -767,26 +882,30 @@ function renderComparativoTabelas(compMultiRes) {
     const tbodyM = document.getElementById('tbody-comp-matriz');
     if (tbodyM) {
         const maxCelula = Math.max(1, ...matriz.linhas.flatMap(l => Object.values(l.porTabela)));
-        tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map(l => `
+        tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map((l, il) => `
             <tr class="${l.destaque ? 'matriz-destaque' : ''}">
                 <td><strong>${escapeHtml(l.cat)}</strong>${l.destaque ? ` <span class="tag-classe espalhado">${l.nTabelas} tabelas</span>` : ''}</td>
-                ${matriz.tabelas.map(t => {
+                ${matriz.tabelas.map((t, it) => {
                     const n = l.porTabela[t] || 0;
                     // Fundo proporcional ao nº de itens (mapa de calor)
                     return n
-                        ? `<td class="matriz-celula" style="background: rgba(0, 120, 212, ${(0.12 + 0.5 * n / maxCelula).toFixed(2)});">${fmt(n)}</td>`
+                        ? `<td class="matriz-celula celula-clicavel" data-l="${il}" data-t="${it}" title="Ver os produtos desta categoria na tabela" style="background: rgba(0, 120, 212, ${(0.12 + 0.5 * n / maxCelula).toFixed(2)});">${fmt(n)}</td>`
                         : '<td class="matriz-celula rec-sub">·</td>';
                 }).join('')}
                 <td><strong>${fmt(l.total)}</strong></td>
                 <td>${l.nTabelas}</td>
             </tr>
         `).join('') || `<tr><td colspan="${matriz.tabelas.length + 3}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+        tbodyM.onclick = e => {
+            const td = e.target.closest('td[data-l]');
+            if (td) abrirDetalheMatrizComparativo(matriz.linhas[Number(td.dataset.l)].cat, matriz.tabelas[Number(td.dataset.t)]);
+        };
     }
 
     const legendaM = document.getElementById('comp-matriz-legenda');
     if (legendaM) {
         const nDestaque = matriz.linhas.filter(l => l.destaque).length;
-        legendaM.innerText = `Itens com desconto nos períodos selecionados. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
+        legendaM.innerText = `Itens com desconto nos períodos selecionados; clique num número para ver os produtos. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
             (matriz.linhas.length > MATRIZ_LIMITE_LINHAS ? ` · mostrando ${MATRIZ_LIMITE_LINHAS} de ${matriz.linhas.length} categorias (todas na aba "Tabela x Categoria" do Excel).` : '.');
     }
 }

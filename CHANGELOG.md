@@ -6,6 +6,31 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.6.0] - 2026-12-04
+
+### Adicionado
+- Comparativo: cada período mostra quantos dias tem, e a semana com
+  menos de 7 dias aparece como "parcial" (tela, seletor e Excel).
+- Comparativo: colunas "Cupons / Dia Útil" e "Evolução por Dia Útil",
+  para comparar períodos de tamanhos diferentes (tela e Excel). A base
+  são os dias úteis (seg. a sex.) com pelo menos um cupom, o que tira
+  da conta fins de semana e feriados sem movimento.
+
+### Corrigido
+- Semanas de planilhas que atravessam o ano (ex.: 15/12 a 20/01)
+  ficavam fora de ordem, com janeiro antes de dezembro.
+
+## [1.5.0] - 2026-12-04
+
+### Adicionado
+- Detalhe da tabela de desconto (Visão Geral): clicar numa categoria
+  abre os produtos dela na tabela; num produto ou numa loja, os cupons.
+  Botão "← Voltar" para retornar ao nível anterior.
+- Comparativo: clicar numa tabela de desconto abre categorias, lojas e
+  produtos período a período, com variação. Clicar num número da
+  matriz Categoria x Tabela abre os produtos daquela categoria na
+  tabela.
+
 ## [1.4.1] - 2026-12-04
 
 ### Alterado
