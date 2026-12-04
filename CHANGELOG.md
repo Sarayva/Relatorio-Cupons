@@ -6,6 +6,57 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.4.1] - 2026-12-04
+
+### Alterado
+- Excel: a aba "Por Tabela" fica só com o resumo numérico. As
+  categorias e os produtos de cada tabela passam para as abas
+  "Por Tabela - Categorias" e "Por Tabela - Produtos", uma linha por
+  item, com filtro e cor alternada por tabela.
+
+## [1.4.0] - 2026-12-04
+
+### Adicionado
+- Excel: seção "Itens com desconto por tabela de desconto" no
+  Comparativo Completo (itens por período, variação e categoria que
+  mais cresceu), igual à da tela.
+- Excel: gráfico de itens por tabela de desconto na aba "Gráficos".
+- Excel: o Resumo Executivo mostra os períodos comparados, as tabelas
+  de desconto carregadas e o filtro de tabela aplicado.
+- Excel: a seção de vendedores do comparativo avisa quando mostra só
+  os 20 primeiros.
+
+### Corrigido
+- Excel do comparativo mensal chamava os meses de "semana" (título,
+  colunas e nome do arquivo). O nome do arquivo agora traz o ano.
+- Primeira linha da evolução mostrava variação 0,0% em vez de "—".
+- Coluna A muito larga no Resumo Executivo e no Comparativo Completo.
+
+## [1.3.1] - 2026-12-04
+
+### Alterado
+- Comparativo mensal: o período aparece como data ("01/10/26 a 31/10/26")
+  em vez do nome do arquivo ("tipo-desconto-20261001-20261031 (1)").
+
+## [1.3.0] - 2026-12-04
+
+### Adicionado
+- Análise por tabela de desconto (PRIME, FLEX, POPULAR, cidades...):
+  - Importação do .txt que liga cada loja à sua tabela
+    (`NOME DA TABELA; 3, 4, 6, 7`), salvo no navegador. Arquivo com loja
+    em mais de uma tabela é recusado.
+  - Status "Tabelas carregadas em ... – N lojas" na tela inicial e no
+    cabeçalho, com a lista tabela → lojas.
+  - Filtro "Tabela de desconto" que vale para todo o painel.
+  - Visão Geral: recorrência por tabela (gráfico e resumo) e detalhe com
+    top categorias, produtos e ranking das lojas. Categorias marcadas como
+    "Espalhado" (indica preço) ou "Concentrado" (caso de cliente/loja).
+  - Comparativo: itens por tabela entre os períodos, com variação e a
+    categoria que mais cresceu, e matriz Categoria x Tabela.
+  - Excel: abas "Por Tabela" e "Tabela x Categoria" e coluna com a
+    tabela de desconto nas abas com loja.
+  - Aviso das lojas da planilha que não estão em nenhuma tabela.
+
 ## [1.2.2] - 2026-11-30
 
 ### Corrigido

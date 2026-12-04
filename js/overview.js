@@ -176,6 +176,10 @@ function getFieldValue(r, fieldType) {
         return buscarCampoTexto(r, ['Fabricante', 'FABRICANTE', 'NmFabricante', 'Laboratorio', 'Laboratório']);
     }
 
+    if (fieldType === 'cliente') {
+        return buscarCampoTexto(r, ['Cliente', 'CLIENTE', 'NmCliente', 'NomeCliente', 'Nome Cliente', 'CodCliente']);
+    }
+
     if (fieldType === 'tipoDesconto') {
         return buscarCampoTexto(r, ['Tipo desconto', 'Tipo Desconto', 'TIPO DESCONTO', 'TipoDesconto']);
     }
@@ -643,13 +647,103 @@ function calcularDashboard(records) {
     const kpisQtd = { temQtd, sumQtd, totalProdutos: gProdutos.size };
     const tiposDesconto = Array.from(gTiposDesc);
 
+    const porTabela = renderTabelasDesconto(records);
+
     gerarResumoExecutivo({
         totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc,
         arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto,
         kpisQtd, tiposDesconto, recorrencia
     });
 
-    GLOBAL_EXPORT_DATA = { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto };
+    GLOBAL_EXPORT_DATA = { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto, porTabela };
+}
+
+// ------------------------------------------
+// RECORRÊNCIA POR TABELA DE DESCONTO (js/tabelas.js)
+// ------------------------------------------
+
+const fmtNumBR = (v, dec = 0) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+function tagClasseCategoria(classe) {
+    return classe === 'Espalhado'
+        ? '<span class="tag-classe espalhado" title="2+ lojas e 3+ clientes: indica preço">Espalhado</span>'
+        : '<span class="tag-classe concentrado" title="1 loja ou 1–2 clientes: indica caso de cliente/loja">Concentrado</span>';
+}
+
+// Aviso amarelo no topo com as lojas da planilha que não estão no .txt.
+// Usa todos os registros carregados (sem o filtro de tabela): é cadastro faltando.
+function renderAvisoSemTabela() {
+    const aviso = document.getElementById('aviso-sem-tabela');
+    if (!aviso) return;
+    const todos = typeof getRecordsSemFiltro === 'function' ? getRecordsSemFiltro() : GLOBAL_RECORDS;
+    const lojas = listarLojasSemTabela(todos);
+    aviso.classList.toggle('hidden', !lojas.length);
+    aviso.innerHTML = lojas.length
+        ? `<strong>⚠ ${lojas.length} loja(s) sem tabela de desconto:</strong> ${lojas.map(escapeHtml).join(', ')}. ` +
+          `Elas aparecem como "${SEM_TABELA}". Inclua-as no .txt das tabelas e importe de novo.`
+        : '';
+}
+
+// Seção "Recorrência por tabela de desconto": gráfico, tabela resumo e detalhe ao clicar.
+// Sem .txt carregado, esconde a seção e mostra o convite para importar.
+function renderTabelasDesconto(records) {
+    renderAvisoSemTabela();
+
+    const secao = document.getElementById('secao-tabelas');
+    const vazio = document.getElementById('tabelas-vazio');
+    const legenda = document.getElementById('tabelas-legenda');
+    const res = agregarPorTabela(records);
+
+    if (secao) secao.classList.toggle('hidden', !res);
+    if (vazio) vazio.classList.toggle('hidden', !!res);
+
+    if (!res) {
+        if (legenda) legenda.innerText = '';
+        if (chartsObj.chartTabelas) {
+            chartsObj.chartTabelas.destroy();
+            delete chartsObj.chartTabelas;
+        }
+        DRILL_KEYS.chartTabelas = [];
+        return null;
+    }
+
+    const lista = res.tabelas;
+    DRILL_KEYS.chartTabelas = lista.map(t => t.nome);
+
+    drawBarChart('chartTabelas',
+        lista.map(t => `${t.nome} (${t.lojasTabela} loja${t.lojasTabela === 1 ? '' : 's'})`),
+        lista.map(t => t.itens),
+        lista.map(t => getCorTabela(t.nome)),
+        true,
+        { formatter: (v, ctx) => v > 0 ? `${fmtNumBR(v)} · ${fmtNumBR(lista[ctx.dataIndex].itensPorLoja, 1)}/loja` : '' });
+
+    const tbody = document.getElementById('tbody-tabelas');
+    if (tbody) {
+        tbody.innerHTML = lista.map((t, idx) => `
+            <tr class="linha-clicavel" data-idx="${idx}" title="Ver categorias, produtos e lojas da tabela">
+                <td><span class="dot-tabela" style="background:${getCorTabela(t.nome)}"></span><strong>${escapeHtml(t.nome)}</strong></td>
+                <td>${fmtNumBR(t.lojasTabela)}<div class="rec-sub">${fmtNumBR(t.lojasAtivas)} com desconto</div></td>
+                <td>${fmtNumBR(t.cupons)}</td>
+                <td><strong>${fmtNumBR(t.itens)}</strong></td>
+                <td>${fmtNumBR(t.qtd)}</td>
+                <td>${fmtNumBR(t.itensPorLoja, 1)}</td>
+                <td>${t.categorias.slice(0, 3).map(c => `<div>${escapeHtml(c.nome)} <span class="rec-sub">(${fmtNumBR(c.itens)})</span> ${tagClasseCategoria(c.classe)}</div>`).join('') || '<span class="rec-sub">—</span>'}</td>
+            </tr>
+        `).join('');
+        tbody.onclick = e => {
+            const tr = e.target.closest('tr[data-idx]');
+            if (tr) abrirDetalhe('chartTabelas', Number(tr.dataset.idx));
+        };
+    }
+
+    if (legenda) {
+        legenda.innerText = 'Itens = linhas com desconto; Qtd = unidades. Itens/loja usa todas as lojas da tabela. ' +
+            (res.temCliente
+                ? 'Espalhado = 2+ lojas e 3+ clientes (indica preço); Concentrado = 1 loja ou 1–2 clientes (caso de cliente/loja).'
+                : 'Sem coluna de cliente na planilha: Espalhado/Concentrado considera só o nº de lojas.');
+    }
+
+    return res;
 }
 
 // Agrega cupons, dias, quantidade e lojas/vendedores de um item (vendedor, loja ou produto)

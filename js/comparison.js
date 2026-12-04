@@ -92,9 +92,11 @@ function getWeekStartDate(intervaloStr) {
     return new Date(year, month - 1, day).getTime();
 }
 
-function agruparPorSemanas(records) {
+// refRecords define o início/fim das semanas: com o filtro de tabela ativo, passa-se a
+// planilha inteira para as semanas não mudarem de intervalo ao filtrar
+function agruparPorSemanas(records, refRecords = records) {
     let allDates = [];
-    records.forEach(r => {
+    refRecords.forEach(r => {
         let dataRaw = getFieldValue(r, 'data');
         if (!dataRaw) return;
         let str = (dataRaw + "").trim().split(" ")[0];
@@ -140,13 +142,15 @@ function agruparPorSemanas(records) {
                 descontoTotal: 0,
                 margemTotal: 0,
                 sumPctDesc: 0,
-                countPct: 0
+                countPct: 0,
+                tabelas: {}
             };
         }
 
         let sem = semanasMap[intervalo];
         let nr = getFieldValue(r, 'cupom');
         if (nr) sem.cupons.add(nr);
+        acumularTabelaPeriodo(sem, r);
 
         let codF = parseInt(getFieldValue(r, 'loja'));
         let loja = STORE_MAP[codF] ? STORE_MAP[codF] : `Loja ${codF || r.CodFilial || 'N/A'}`;
@@ -206,7 +210,8 @@ function fundirSemanas(semanasMap, keysArray) {
         descontoTotal: 0,
         margemTotal: 0,
         sumPctDesc: 0,
-        countPct: 0
+        countPct: 0,
+        tabelas: {}
     };
 
     validKeys.forEach(k => {
@@ -240,6 +245,14 @@ function fundirSemanas(semanasMap, keysArray) {
         merged.margemTotal += sem.margemTotal;
         merged.sumPctDesc += sem.sumPctDesc;
         merged.countPct += sem.countPct;
+
+        Object.entries(sem.tabelas || {}).forEach(([nome, t]) => {
+            if (!merged.tabelas[nome]) merged.tabelas[nome] = { itens: 0, categorias: {} };
+            merged.tabelas[nome].itens += t.itens;
+            Object.entries(t.categorias).forEach(([cat, n]) => {
+                merged.tabelas[nome].categorias[cat] = (merged.tabelas[nome].categorias[cat] || 0) + n;
+            });
+        });
     });
 
     return merged;
@@ -366,7 +379,83 @@ function processarComparativoMultiSemanas(semanasMap, selectedWeekKeys) {
         lojas: lojasData,
         vendedores: vendedoresData,
         linhas: linhasData,
-        categorias: categoriasData
+        categorias: categoriasData,
+        ...compararTabelas(semanasMap, semanasOrdenadas)
+    };
+}
+
+// Itens com desconto por tabela de desconto e categoria dentro de um período
+function acumularTabelaPeriodo(periodo, r) {
+    const tabela = getTabelaLoja(r);
+    if (!tabela) return;
+    const cat = getFieldValue(r, 'categoria');
+    if (!periodo.tabelas[tabela]) periodo.tabelas[tabela] = { itens: 0, categorias: {} };
+    periodo.tabelas[tabela].itens++;
+    periodo.tabelas[tabela].categorias[cat] = (periodo.tabelas[tabela].categorias[cat] || 0) + 1;
+}
+
+const MATRIZ_MIN_TABELAS = 3;
+
+// Comparativo por tabela de desconto (1º período x último) e matriz Categoria x Tabela.
+// Sem .txt carregado devolve tabelas = null.
+function compararTabelas(semanasMap, periodos) {
+    if (!temTabelasDesconto()) return { tabelas: null, matrizCatTabela: null };
+
+    const nomes = TABELAS_DESCONTO.tabelas.map(t => t.nome).filter(tabelaPassaFiltro);
+    if (periodos.some(p => semanasMap[p]?.tabelas?.[SEM_TABELA])) nomes.push(SEM_TABELA);
+
+    const doPeriodo = (p, nome) => semanasMap[p]?.tabelas?.[nome] || { itens: 0, categorias: {} };
+    const primeiro = periodos[0];
+    const ultimo = periodos[periodos.length - 1];
+    const comparavel = periodos.length >= 2;
+
+    const tabelas = nomes.map(nome => {
+        const porSemana = {};
+        let total = 0;
+        periodos.forEach(p => {
+            porSemana[p] = doPeriodo(p, nome).itens;
+            total += porSemana[p];
+        });
+
+        const ini = porSemana[primeiro];
+        const fim = porSemana[ultimo];
+        const variacao = !comparavel ? null : ini > 0 ? ((fim - ini) / ini) * 100 : (fim > 0 ? Infinity : 0);
+
+        // Categoria com maior aumento de itens entre o 1º e o último período
+        let catMaisCresceu = null;
+        if (comparavel) {
+            const catsIni = doPeriodo(primeiro, nome).categorias;
+            const catsFim = doPeriodo(ultimo, nome).categorias;
+            Object.keys(catsFim).forEach(cat => {
+                const de = catsIni[cat] || 0;
+                const para = catsFim[cat];
+                const delta = para - de;
+                if (delta > 0 && (!catMaisCresceu || delta > catMaisCresceu.delta || (delta === catMaisCresceu.delta && para > catMaisCresceu.para))) {
+                    catMaisCresceu = { cat, de, para, delta };
+                }
+            });
+        }
+
+        return { tabela: nome, porSemana, total, variacao, catMaisCresceu };
+    }).sort((a, b) => (a.tabela === SEM_TABELA) - (b.tabela === SEM_TABELA) || b.total - a.total);
+
+    // Matriz: itens de cada categoria em cada tabela, somando os períodos selecionados
+    const porCat = {};
+    periodos.forEach(p => nomes.forEach(nome => {
+        Object.entries(doPeriodo(p, nome).categorias).forEach(([cat, n]) => {
+            if (!porCat[cat]) porCat[cat] = { cat, porTabela: {}, total: 0 };
+            porCat[cat].porTabela[nome] = (porCat[cat].porTabela[nome] || 0) + n;
+            porCat[cat].total += n;
+        });
+    }));
+    const linhas = Object.values(porCat).map(l => {
+        const nTabelas = Object.values(l.porTabela).filter(n => n > 0).length;
+        return { ...l, nTabelas, destaque: nTabelas >= MATRIZ_MIN_TABELAS };
+    }).sort((a, b) => b.nTabelas - a.nTabelas || b.total - a.total || a.cat.localeCompare(b.cat));
+
+    return {
+        tabelas,
+        matrizCatTabela: { tabelas: tabelas.map(t => t.tabela), linhas }
     };
 }
 
@@ -389,13 +478,15 @@ function processarDoisMeses(recordsA, recordsB, labelMesA = "Mês Base", labelMe
         descontoTotal: 0,
         margemTotal: 0,
         sumPctDesc: 0,
-        countPct: 0
+        countPct: 0,
+        tabelas: {}
     });
 
     const processarMes = (recs, targetMap) => {
         recs.forEach(r => {
             let nr = getFieldValue(r, 'cupom');
             if (nr) targetMap.cupons.add(nr);
+            acumularTabelaPeriodo(targetMap, r);
 
             let codF = parseInt(getFieldValue(r, 'loja'));
             let loja = STORE_MAP[codF] ? STORE_MAP[codF] : `Loja ${codF || r.CodFilial || 'N/A'}`;
@@ -609,6 +700,95 @@ function renderComparativoDashboard(compMultiRes) {
         catValuesMap[s] = top10Cat.map(c => c.porSemana[s] || 0);
     });
     drawMultiBarChart('chartCompCat', catLabels, semanas, catValuesMap);
+
+    renderComparativoTabelas(compMultiRes);
+}
+
+const MATRIZ_LIMITE_LINHAS = 30;
+
+// "Por tabela de desconto" (período a período + variação) e matriz Categoria x Tabela
+function renderComparativoTabelas(compMultiRes) {
+    const temDados = !!compMultiRes.tabelas;
+    document.getElementById('comp-tabelas-vazio')?.classList.toggle('hidden', temDados);
+    document.getElementById('comp-tabelas-secao')?.classList.toggle('hidden', !temDados);
+    if (!temDados) return;
+
+    const semanas = compMultiRes.semanasSelecionadas;
+    const comparavel = semanas.length >= 2;
+    const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+
+    const thead = document.getElementById('thead-comp-tabelas');
+    if (thead) {
+        thead.innerHTML = `
+            <tr>
+                <th>Tabela de desconto</th>
+                ${semanas.map(s => `<th>${escapeHtml(s)}</th>`).join('')}
+                <th>Total Itens</th>
+                <th title="${comparavel ? `${escapeHtml(semanas[0])} → ${escapeHtml(semanas[semanas.length - 1])}` : ''}">Variação %${comparavel && semanas.length > 2 ? ' (1º → último)' : ''}</th>
+                <th>Categoria que mais cresceu</th>
+            </tr>
+        `;
+    }
+
+    const badgeVariacao = v => {
+        if (v === null) return '<span class="rec-sub">—</span>';
+        if (v === Infinity) return '<span class="delta-badge red">novo</span>';
+        return `<span class="delta-badge ${v > 0 ? 'red' : v < 0 ? 'green' : 'neutral'}">${v !== 0 ? formatDeltaPct(v) : '0,0%'}</span>`;
+    };
+
+    const tbody = document.getElementById('tbody-comp-tabelas');
+    if (tbody) {
+        tbody.innerHTML = compMultiRes.tabelas.map(t => `
+            <tr>
+                <td><span class="dot-tabela" style="background:${getCorTabela(t.tabela)}"></span><strong>${escapeHtml(t.tabela)}</strong></td>
+                ${semanas.map(s => `<td>${fmt(t.porSemana[s])} itens</td>`).join('')}
+                <td><strong>${fmt(t.total)}</strong></td>
+                <td>${badgeVariacao(t.variacao)}</td>
+                <td>${t.catMaisCresceu
+                    ? `${escapeHtml(t.catMaisCresceu.cat)} <span class="rec-sub">(+${fmt(t.catMaisCresceu.delta)}: ${fmt(t.catMaisCresceu.de)} → ${fmt(t.catMaisCresceu.para)})</span>`
+                    : `<span class="rec-sub">${comparavel ? 'nenhuma cresceu' : 'selecione 2+ períodos'}</span>`}</td>
+            </tr>
+        `).join('') || `<tr><td colspan="${semanas.length + 4}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+    }
+
+    const matriz = compMultiRes.matrizCatTabela;
+    const theadM = document.getElementById('thead-comp-matriz');
+    if (theadM) {
+        theadM.innerHTML = `
+            <tr>
+                <th>Categoria</th>
+                ${matriz.tabelas.map(t => `<th><span class="dot-tabela" style="background:${getCorTabela(t)}"></span>${escapeHtml(t)}</th>`).join('')}
+                <th>Total</th>
+                <th>Nº Tabelas</th>
+            </tr>
+        `;
+    }
+
+    const tbodyM = document.getElementById('tbody-comp-matriz');
+    if (tbodyM) {
+        const maxCelula = Math.max(1, ...matriz.linhas.flatMap(l => Object.values(l.porTabela)));
+        tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map(l => `
+            <tr class="${l.destaque ? 'matriz-destaque' : ''}">
+                <td><strong>${escapeHtml(l.cat)}</strong>${l.destaque ? ` <span class="tag-classe espalhado">${l.nTabelas} tabelas</span>` : ''}</td>
+                ${matriz.tabelas.map(t => {
+                    const n = l.porTabela[t] || 0;
+                    // Fundo proporcional ao nº de itens (mapa de calor)
+                    return n
+                        ? `<td class="matriz-celula" style="background: rgba(0, 120, 212, ${(0.12 + 0.5 * n / maxCelula).toFixed(2)});">${fmt(n)}</td>`
+                        : '<td class="matriz-celula rec-sub">·</td>';
+                }).join('')}
+                <td><strong>${fmt(l.total)}</strong></td>
+                <td>${l.nTabelas}</td>
+            </tr>
+        `).join('') || `<tr><td colspan="${matriz.tabelas.length + 3}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+    }
+
+    const legendaM = document.getElementById('comp-matriz-legenda');
+    if (legendaM) {
+        const nDestaque = matriz.linhas.filter(l => l.destaque).length;
+        legendaM.innerText = `Itens com desconto nos períodos selecionados. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
+            (matriz.linhas.length > MATRIZ_LIMITE_LINHAS ? ` · mostrando ${MATRIZ_LIMITE_LINHAS} de ${matriz.linhas.length} categorias (todas na aba "Tabela x Categoria" do Excel).` : '.');
+    }
 }
 
 const BAR_PALETTE = [

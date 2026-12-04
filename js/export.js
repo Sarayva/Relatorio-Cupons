@@ -20,7 +20,7 @@ function obterIdentificadorSemana(records) {
         const fmtDDMM = (d) => {
             let day = String(d.getDate()).padStart(2, '0');
             let month = String(d.getMonth() + 1).padStart(2, '0');
-            return `${day}-${month}`;
+            return `${day}-${month}-${String(d.getFullYear()).slice(-2)}`;
         };
 
         let minStr = fmtDDMM(minDate);
@@ -31,6 +31,22 @@ function obterIdentificadorSemana(records) {
     }
 
     return 'atual';
+}
+
+// Matriz Categoria x Tabela a partir da Visão Geral, no formato de compararTabelas (comparison.js)
+function matrizDaVisaoGeral(porTabela) {
+    const tabelas = porTabela.tabelas.map(tb => tb.nome);
+    const porCat = {};
+    porTabela.tabelas.forEach(tb => tb.categorias.forEach(c => {
+        if (!porCat[c.nome]) porCat[c.nome] = { cat: c.nome, porTabela: {}, total: 0 };
+        porCat[c.nome].porTabela[tb.nome] = c.itens;
+        porCat[c.nome].total += c.itens;
+    }));
+    const linhas = Object.values(porCat).map(l => {
+        const nTabelas = Object.keys(l.porTabela).length;
+        return { ...l, nTabelas, destaque: nTabelas >= MATRIZ_MIN_TABELAS };
+    }).sort((a, b) => b.nTabelas - a.nTabelas || b.total - a.total || a.cat.localeCompare(b.cat));
+    return { tabelas, linhas };
 }
 
 async function exportarExcelProfissional() {
@@ -47,9 +63,17 @@ async function exportarExcelProfissional() {
         workbook.lastModifiedBy = 'FarmaPaulo';
         workbook.created = new Date();
 
-        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto } = GLOBAL_EXPORT_DATA;
+        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto, porTabela } = GLOBAL_EXPORT_DATA;
         const mostrarValores = APP_CONFIG.mostrarValores;
+        // Comparativo mensal (2 planilhas): os períodos são meses, não semanas
+        const ehMensal = typeof FONTE_DADOS !== 'undefined' && FONTE_DADOS?.modo === 'mensal';
         const totCupons = arrLojas.reduce((a, b) => a + b.q, 0);
+
+        // Coluna "Tabela de desconto" nas abas com loja: só com o .txt das tabelas carregado
+        const comTabela = !!porTabela;
+        const colTabela = nome => comTabela ? [getTabelaPorNomeLoja(nome)] : [];
+        const colTabelas = lojas => comTabela ? [listarTabelasDasLojas(lojas)] : [];
+        const t = comTabela ? 1 : 0;
 
         const HEADER_BG = 'FFC0392B';
         const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -94,10 +118,13 @@ async function exportarExcelProfissional() {
             });
         };
 
-        const autoFitColumns = (sheet) => {
+        // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
+        const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
             sheet.columns.forEach(column => {
                 let maxLength = 0;
                 column.eachCell({ includeEmpty: true }, cell => {
+                    // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
+                    if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
                     let val = cell.value;
                     if (val !== null && val !== undefined) {
                         let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
@@ -142,9 +169,16 @@ async function exportarExcelProfissional() {
         const sumDescStr = document.getElementById('kpi-desconto')?.innerText || 'R$ 0';
         const sumMargemStr = document.getElementById('kpi-margem')?.innerText || 'R$ 0';
 
+        // Com filtro de tabela, os números do relatório não são da rede inteira: deixa isso visível
+        const ROTULO_FILTRO = 'Filtro de Tabela Aplicado';
         const kpis = [
             ['Data de Emissão do Relatório', new Date().toLocaleDateString('pt-BR')],
             ['Período das Vendas Analisadas', periodoTexto || 'Período Completo'],
+            ...(ehMensal ? [['Períodos Comparados', `${FONTE_DADOS.nameA}  x  ${FONTE_DADOS.nameB}`]] : []),
+            ...(comTabela ? [
+                ['Tabelas de Desconto', `${TABELAS_DESCONTO.tabelas.length} tabelas, ${totalLojasMapeadas()} lojas (importadas em ${fmtDataCurta(TABELAS_DESCONTO.importadoEm)})`],
+                [ROTULO_FILTRO, FILTRO_TABELAS ? [...FILTRO_TABELAS].join(', ') : 'Nenhum (todas as tabelas)']
+            ] : []),
             ['Tipo de Desconto', tiposDesconto.length ? tiposDesconto.join(', ') : 'Não informado'],
             ['Total de Cupons Únicos Emitidos', totCupons],
             ...(kpisQtd.temQtd ? [['Itens Vendidos', kpisQtd.sumQtd]] : []),
@@ -166,6 +200,12 @@ async function exportarExcelProfissional() {
             r.getCell(1).font = { name: 'Segoe UI', size: 10, bold: true };
             r.getCell(2).font = { name: 'Segoe UI', size: 10 };
             if (typeof val === 'number') r.getCell(2).numFmt = '#,##0';
+            if (label === ROTULO_FILTRO && FILTRO_TABELAS) {
+                [1, 2].forEach(c => {
+                    r.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFCE5CD' } };
+                    r.getCell(c).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFB9770E' } };
+                });
+            }
             currRow++;
         });
 
@@ -174,7 +214,7 @@ async function exportarExcelProfissional() {
 
         // 2. ABA POR LOJA
         const wsLojas = workbook.addWorksheet('Por Loja', { views: [{ state: 'frozen', ySplit: 1 }] });
-        const hLojas = wsLojas.addRow(['Posição', 'Loja / Unidade', 'Qtd. Cupons', '% do Total na Rede', 'Status Operacional']);
+        const hLojas = wsLojas.addRow(['Posição', 'Loja / Unidade', ...(comTabela ? ['Tabela de desconto'] : []), 'Qtd. Cupons', '% do Total na Rede', 'Status Operacional']);
         formatHeaderRow(hLojas);
 
         const mediaLoja = totCupons / (arrLojas.length || 1);
@@ -194,12 +234,12 @@ async function exportarExcelProfissional() {
                 statusFg = 'FFB9770E';
             }
 
-            const row = wsLojas.addRow([idx + 1, l.nome, l.q, pct, statusText]);
-            row.getCell(3).numFmt = '#,##0';
-            row.getCell(4).numFmt = '0.0%';
+            const row = wsLojas.addRow([idx + 1, l.nome, ...colTabela(l.nome), l.q, pct, statusText]);
+            row.getCell(3 + t).numFmt = '#,##0';
+            row.getCell(4 + t).numFmt = '0.0%';
 
-            const cellQtd = row.getCell(3);
-            const cellStatus = row.getCell(5);
+            const cellQtd = row.getCell(3 + t);
+            const cellStatus = row.getCell(5 + t);
 
             cellQtd.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusBg } };
             cellQtd.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: statusFg } };
@@ -300,21 +340,112 @@ async function exportarExcelProfissional() {
             const temEan = recorrencia.produtos.some(p => p.ean);
             const c = temEan ? 1 : 0;
             addSheetTabela('Por Produto',
-                ['Posição', 'Cód. Interno', ...(temEan ? ['EAN'] : []), 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
-                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, ...(temEan ? [p.ean] : []), p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
+                ['Posição', 'Cód. Interno', ...(temEan ? ['EAN'] : []), 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', ...(comTabela ? ['Tabelas de desconto'] : []), 'Recorrência'],
+                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, ...(temEan ? [p.ean] : []), p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), ...colTabelas(p.lojas), marcaRecorrente(p)]),
                 // Codigos como texto: evita notacao cientifica no Excel
                 { 2: '@', ...(temEan ? { 3: '@' } : {}), [6 + c]: '#,##0', [7 + c]: '#,##0', [8 + c]: '#,##0', [9 + c]: '#,##0' });
         }
 
         addSheetTabela('Recorrência Vendedores',
-            ['Posição', 'Vendedor', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Lojas', 'Recorrência'],
-            recorrencia.vendedores.map((v, idx) => [idx + 1, v.nome, v.dias, v.cupons, v.qtd, listaLojas(v.lojas), marcaRecorrente(v)]),
+            ['Posição', 'Vendedor', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Lojas', ...(comTabela ? ['Tabelas de desconto'] : []), 'Recorrência'],
+            recorrencia.vendedores.map((v, idx) => [idx + 1, v.nome, v.dias, v.cupons, v.qtd, listaLojas(v.lojas), ...colTabelas(v.lojas), marcaRecorrente(v)]),
             { 3: '#,##0', 4: '#,##0', 5: '#,##0' });
 
         addSheetTabela('Recorrência Lojas',
-            ['Posição', 'Loja', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Qtd. Vendedores', 'Recorrência'],
-            recorrencia.lojas.map((l, idx) => [idx + 1, l.nome, l.dias, l.cupons, l.qtd, l.vendedores.length, marcaRecorrente(l)]),
-            { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0' });
+            ['Posição', 'Loja', ...(comTabela ? ['Tabela de desconto'] : []), `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Qtd. Vendedores', 'Recorrência'],
+            recorrencia.lojas.map((l, idx) => [idx + 1, l.nome, ...colTabela(l.nome), l.dias, l.cupons, l.qtd, l.vendedores.length, marcaRecorrente(l)]),
+            { [3 + t]: '#,##0', [4 + t]: '#,##0', [5 + t]: '#,##0', [6 + t]: '#,##0' });
+
+        // 5d. ABAS POR TABELA DE DESCONTO (só com o .txt das tabelas carregado)
+        if (comTabela) {
+            addSheetTabela('Por Tabela',
+                ['Posição', 'Tabela de desconto', 'Lojas na Tabela', 'Lojas com Desconto', 'Qtd. Cupons', 'Itens com Desconto', 'Qtd. Vendida', 'Itens por Loja'],
+                porTabela.tabelas.map((tb, idx) => [idx + 1, tb.nome, tb.lojasTabela, tb.lojasAtivas, tb.cupons, tb.itens, tb.qtd, tb.itensPorLoja]),
+                { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0.0' });
+
+            // Categorias e produtos de cada tabela, uma linha por item. A tabela se repete em
+            // toda linha para o filtro do Excel funcionar; a cor de fundo muda a cada tabela.
+            const temCliente = porTabela.temCliente;
+            const addSheetBlocosTabela = (nome, cabecalho, linhas, formatos = {}, colunasCor = {}) => {
+                const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', xSplit: 1, ySplit: 1 }] });
+                formatHeaderRow(ws.addRow(cabecalho));
+                ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cabecalho.length } };
+                let bloco = -1, tabelaAnterior = null;
+                linhas.forEach(({ tabela, valores }) => {
+                    const novaTabela = tabela !== tabelaAnterior;
+                    if (novaTabela) { bloco++; tabelaAnterior = tabela; }
+                    const row = ws.addRow(valores);
+                    const bg = bloco % 2 === 0 ? 'FFFFFFFF' : 'FFF2F4F7';
+                    for (let c = 1; c <= cabecalho.length; c++) {
+                        const cell = row.getCell(c);
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+                        cell.font = { name: 'Segoe UI', size: 10, bold: c === 1 };
+                        cell.border = {
+                            ...THIN_BORDER,
+                            ...(novaTabela ? { top: { style: 'medium', color: { argb: 'FF922B21' } } } : {})
+                        };
+                        if (formatos[c]) cell.numFmt = formatos[c];
+                        const cor = colunasCor[c]?.(cell.value);
+                        if (cor) cell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: cor } };
+                    }
+                });
+                autoFitColumns(ws);
+                return ws;
+            };
+
+            // Espalhado (várias lojas/clientes) indica preço; Concentrado indica caso de cliente/loja
+            const corClasse = v => v === 'Espalhado' ? 'FFC0392B' : v === 'Concentrado' ? 'FF1F618D' : null;
+
+            const linhasCat = [];
+            porTabela.tabelas.forEach(tb => tb.categorias.forEach((c, idx) => linhasCat.push({
+                tabela: tb.nome,
+                valores: [tb.nome, idx + 1, c.nome, c.itens, tb.itens ? c.itens / tb.itens : 0, c.qtd, c.cupons, c.lojas,
+                    ...(temCliente ? [c.clientes] : []), c.classe]
+            })));
+            const cc = temCliente ? 1 : 0;
+            addSheetBlocosTabela('Por Tabela - Categorias',
+                ['Tabela de desconto', 'Pos.', 'Categoria', 'Itens com Desconto', '% dos Itens da Tabela', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                    ...(temCliente ? ['Qtd. Clientes'] : []), 'Classificação'],
+                linhasCat,
+                { 4: '#,##0', 5: '0.0%', 6: '#,##0', 7: '#,##0', 8: '#,##0', ...(temCliente ? { 9: '#,##0' } : {}) },
+                { [9 + cc]: corClasse });
+
+            // Produtos na ordem tabela -> categoria (mesma ordem da aba de categorias) -> itens
+            const linhasProd = [];
+            porTabela.tabelas.forEach(tb => {
+                const ordemCat = new Map(tb.categorias.map((c, i) => [c.nome, i]));
+                [...tb.produtos]
+                    .sort((a, b) => (ordemCat.get(a.topCategoria) ?? 1e9) - (ordemCat.get(b.topCategoria) ?? 1e9) ||
+                        b.itens - a.itens || b.qtd - a.qtd || String(a.nome).localeCompare(String(b.nome)))
+                    .forEach(p => linhasProd.push({
+                        tabela: tb.nome,
+                        valores: [tb.nome, p.topCategoria, p.cod, p.nome, p.fabricante || '', p.itens, p.qtd, p.cupons, p.lojas,
+                            ...(temCliente ? [p.clientes] : [])]
+                    }));
+            });
+            addSheetBlocosTabela('Por Tabela - Produtos',
+                ['Tabela de desconto', 'Categoria', 'Cód. Interno', 'Produto', 'Fabricante', 'Itens com Desconto', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                    ...(temCliente ? ['Qtd. Clientes'] : [])],
+                linhasProd,
+                // Código como texto: evita notação científica no Excel
+                { 3: '@', 6: '#,##0', 7: '#,##0', 8: '#,##0', 9: '#,##0', ...(temCliente ? { 10: '#,##0' } : {}) });
+
+            // Matriz do Comparativo (períodos selecionados); planilha sem datas usa o total da Visão Geral
+            const periodosExp = (typeof GLOBAL_SELECTED_WEEKS !== 'undefined' && GLOBAL_SELECTED_WEEKS.length) ? GLOBAL_SELECTED_WEEKS : Object.keys(GLOBAL_SEMANAS_MAP);
+            const matriz = (periodosExp.length && processarComparativoMultiSemanas(GLOBAL_SEMANAS_MAP, periodosExp)?.matrizCatTabela) || matrizDaVisaoGeral(porTabela);
+            const wsMatriz = addSheetTabela('Tabela x Categoria',
+                ['Categoria', ...matriz.tabelas, 'Total Itens', 'Nº Tabelas', `Em ${MATRIZ_MIN_TABELAS}+ tabelas`],
+                matriz.linhas.map(l => [l.cat, ...matriz.tabelas.map(tb => l.porTabela[tb] || 0), l.total, l.nTabelas, l.destaque ? 'SIM' : '']),
+                Object.fromEntries(Array.from({ length: matriz.tabelas.length + 2 }, (_, i) => [i + 2, '#,##0'])));
+            // Categorias em 3+ tabelas em destaque, como na tela
+            wsMatriz.eachRow((row, rowNum) => {
+                if (rowNum === 1 || row.getCell(matriz.tabelas.length + 4).value !== 'SIM') return;
+                [1, matriz.tabelas.length + 4].forEach(c => {
+                    row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFADBD8' } };
+                    row.getCell(c).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFC0392B' } };
+                });
+            });
+        }
 
         // 6. ABA COMPARATIVO COMPLETO (LOJAS, VENDEDORES E LINHAS)
         const listaSemanasExp = Object.keys(GLOBAL_SEMANAS_MAP);
@@ -327,33 +458,41 @@ async function exportarExcelProfissional() {
                 const sems = compMultiRes.semanasSelecionadas;
 
                 // TÍTULO DO COMPARATIVO
-                const colCount = sems.length + 2;
+                const colCount = sems.length + 2 + t;
                 wsComp.mergeCells(1, 1, 1, colCount);
                 const tCompCell = wsComp.getCell('A1');
-                tCompCell.value = `RELATÓRIO COMPARATIVO SEMANAL MULTI-BARRAS (${sems.join(' | ')})`;
+                tCompCell.value = ehMensal
+                    ? `RELATÓRIO COMPARATIVO MENSAL (${sems.join(' | ')})`
+                    : `RELATÓRIO COMPARATIVO SEMANAL MULTI-BARRAS (${sems.join(' | ')})`;
                 tCompCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
                 tCompCell.font = TITLE_FONT;
                 tCompCell.alignment = { vertical: 'middle', horizontal: 'center' };
                 wsComp.getRow(1).height = 36;
 
                 let rIdx = 3;
+                let nSecao = 1;
+                const titulosSecao = new Set();
 
                 // SEÇÃO 0: TABELA EVOLUTIVA SEMANAL
                 const rHEvol = wsComp.getRow(rIdx);
-                rHEvol.getCell(1).value = '1. INDICADORES DE EVOLUÇÃO SEMANAL';
+                rHEvol.getCell(1).value = `${nSecao++}. ${ehMensal ? 'INDICADORES DE EVOLUÇÃO MENSAL' : 'INDICADORES DE EVOLUÇÃO SEMANAL'}`;
                 rHEvol.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hEvol = wsComp.getRow(rIdx);
+                const colPeriodo = ehMensal ? 'Período' : 'Semana / Período';
+                const colVariacao = ehMensal ? 'Variação vs Período Ant.' : 'Variação vs Sem. Ant.';
                 hEvol.values = mostrarValores
-                    ? ['Semana / Período', 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', 'Variação vs Sem. Ant.']
-                    : ['Semana / Período', 'Cupons Emitidos', 'Variação vs Sem. Ant.'];
+                    ? [colPeriodo, 'Cupons Emitidos', 'Total Vendido (R$)', 'Desconto (R$)', '% Desconto', 'Margem Bruta (R$)', colVariacao]
+                    : [colPeriodo, 'Cupons Emitidos', colVariacao];
                 formatHeaderRow(hEvol);
                 rIdx++;
 
-                compMultiRes.evolucaoSemanal.forEach(ev => {
+                compMultiRes.evolucaoSemanal.forEach((ev, idxEv) => {
                     const row = wsComp.getRow(rIdx);
-                    const delta = ev.deltaPrev ? ev.deltaPrev / 100 : 0;
+                    // O 1º período não tem anterior para comparar: "—" em vez de 0,0%
+                    const delta = idxEv === 0 ? '—' : (ev.deltaPrev ? ev.deltaPrev / 100 : 0);
                     if (mostrarValores) {
                         row.values = [ev.semana, ev.cupons, ev.vendaTotal, ev.descontoTotal, ev.pctDesc / 100, ev.margemTotal, delta];
                         row.getCell(3).numFmt = 'R$ #,##0.00';
@@ -366,26 +505,67 @@ async function exportarExcelProfissional() {
                         row.getCell(3).numFmt = '+0.0%;-0.0%;0.0%';
                     }
                     row.getCell(2).numFmt = '#,##0';
+                    if (idxEv === 0) row.getCell(mostrarValores ? 7 : 3).alignment = { horizontal: 'center' };
                     rIdx++;
                 });
 
                 rIdx += 2;
 
+                // SEÇÃO POR TABELA DE DESCONTO (como na tela; só com o .txt das tabelas carregado)
+                if (compMultiRes.tabelas) {
+                    const comparavel = sems.length >= 2;
+                    const rHTab = wsComp.getRow(rIdx);
+                    rHTab.getCell(1).value = `${nSecao++}. ITENS COM DESCONTO POR TABELA DE DESCONTO`;
+                    rHTab.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                    titulosSecao.add(rIdx);
+                    rIdx++;
+
+                    const hTab = wsComp.getRow(rIdx);
+                    hTab.values = ['Tabela de desconto', ...sems.map(s => `Itens (${s})`), 'Total Itens',
+                        `Variação %${sems.length > 2 ? ' (1º → último)' : ''}`, 'Categoria que mais cresceu'];
+                    formatHeaderRow(hTab);
+                    rIdx++;
+
+                    const fmtN = n => Number(n || 0).toLocaleString('pt-BR');
+                    compMultiRes.tabelas.forEach(tb => {
+                        const row = wsComp.getRow(rIdx);
+                        const v = tb.variacao;
+                        const valVariacao = v === null ? '—' : v === Infinity ? 'novo' : v / 100;
+                        const cat = tb.catMaisCresceu;
+                        row.values = [tb.tabela, ...sems.map(s => tb.porSemana[s] || 0), tb.total, valVariacao,
+                            cat ? `${cat.cat} (+${fmtN(cat.delta)}: ${fmtN(cat.de)} → ${fmtN(cat.para)})`
+                                : (comparavel ? 'nenhuma cresceu' : '—')];
+                        for (let c = 2; c <= sems.length + 2; c++) row.getCell(c).numFmt = '#,##0';
+                        const cVar = row.getCell(sems.length + 3);
+                        cVar.alignment = { horizontal: 'center' };
+                        if (typeof valVariacao === 'number') cVar.numFmt = '+0.0%;-0.0%;0.0%';
+                        // Mais itens com desconto = vermelho, menos = verde (mesmas cores da tela)
+                        if (v === Infinity || v > 0 || v < 0) {
+                            const cor = v > 0 ? 'FFC0392B' : 'FF1E8449';
+                            cVar.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: cor } };
+                        }
+                        rIdx++;
+                    });
+
+                    rIdx += 2;
+                }
+
                 // SEÇÃO 1: COMPARATIVO POR LOJA
                 const rHLoja = wsComp.getRow(rIdx);
-                rHLoja.getCell(1).value = '2. TABELA COMPARATIVA POR LOJA / UNIDADE';
+                rHLoja.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LOJA / UNIDADE`;
                 rHLoja.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompLojas = wsComp.getRow(rIdx);
-                hCompLojas.values = ['Loja / Unidade', ...sems.map(s => `Cupons (${s})`), 'Total Cupons'];
+                hCompLojas.values = ['Loja / Unidade', ...(comTabela ? ['Tabela de desconto'] : []), ...sems.map(s => `Cupons (${s})`), 'Total Cupons'];
                 formatHeaderRow(hCompLojas);
                 rIdx++;
 
                 compMultiRes.lojas.forEach(l => {
                     const row = wsComp.getRow(rIdx);
-                    row.values = [l.loja, ...sems.map(s => l.porSemana[s] || 0), l.total];
-                    for (let c = 2; c <= sems.length + 2; c++) {
+                    row.values = [l.loja, ...colTabela(l.loja), ...sems.map(s => l.porSemana[s] || 0), l.total];
+                    for (let c = 2 + t; c <= sems.length + 2 + t; c++) {
                         row.getCell(c).numFmt = '#,##0';
                     }
                     rIdx++;
@@ -395,8 +575,12 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 2: COMPARATIVO POR VENDEDOR
                 const rHVend = wsComp.getRow(rIdx);
-                rHVend.getCell(1).value = '3. TABELA COMPARATIVA POR VENDEDOR';
+                const LIMITE_VEND = 20;
+                const totVendComp = compMultiRes.vendedores.length;
+                rHVend.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR VENDEDOR` +
+                    (totVendComp > LIMITE_VEND ? ` (TOP ${LIMITE_VEND} DE ${totVendComp}; LISTA COMPLETA NA ABA "POR VENDEDOR")` : '');
                 rHVend.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompVend = wsComp.getRow(rIdx);
@@ -404,7 +588,7 @@ async function exportarExcelProfissional() {
                 formatHeaderRow(hCompVend);
                 rIdx++;
 
-                compMultiRes.vendedores.slice(0, 20).forEach(v => {
+                compMultiRes.vendedores.slice(0, LIMITE_VEND).forEach(v => {
                     const row = wsComp.getRow(rIdx);
                     row.values = [v.vend, ...sems.map(s => v.porSemana[s] || 0), v.total];
                     for (let c = 2; c <= sems.length + 2; c++) {
@@ -417,8 +601,9 @@ async function exportarExcelProfissional() {
 
                 // SEÇÃO 3: COMPARATIVO POR LINHA DE MEDICAMENTO
                 const rHLinha = wsComp.getRow(rIdx);
-                rHLinha.getCell(1).value = '4. TABELA COMPARATIVA POR LINHA DE MEDICAMENTO';
+                rHLinha.getCell(1).value = `${nSecao++}. TABELA COMPARATIVA POR LINHA DE MEDICAMENTO`;
                 rHLinha.getCell(1).font = { name: 'Segoe UI', size: 12, bold: true, color: { argb: 'FFC0392B' } };
+                titulosSecao.add(rIdx);
                 rIdx++;
 
                 const hCompLinha = wsComp.getRow(rIdx);
@@ -436,7 +621,7 @@ async function exportarExcelProfissional() {
                 });
 
                 applyZebraAndBorders(wsComp, 4);
-                autoFitColumns(wsComp);
+                autoFitColumns(wsComp, titulosSecao);
             }
         }
 
@@ -505,23 +690,22 @@ async function exportarExcelProfissional() {
             }
         };
 
-        const chartPairs = [
-            [
-                { id: 'chartLojas', title: '1. Ranking de Cupons por Loja' },
-                { id: 'chartVend', title: '2. Top Vendedores com Mais Cupons' }
-            ],
-            [
-                { id: 'chartCat', title: '3. Distribuição por Categoria de Produto' },
-                { id: 'chartLinhas', title: '4. Distribuição por Linha de Medicamentos' }
-            ],
-            [
-                { id: 'chartDias', title: '5. Média de Cupons por Dia da Semana' },
-                { id: 'chartProdutos', title: '6. Top Produtos com Desconto' }
-            ]
+        const listaGraficos = [
+            { id: 'chartLojas', title: 'Ranking de Cupons por Loja' },
+            { id: 'chartVend', title: 'Top Vendedores com Mais Cupons' },
+            { id: 'chartCat', title: 'Distribuição por Categoria de Produto' },
+            { id: 'chartLinhas', title: 'Distribuição por Linha de Medicamentos' },
+            { id: 'chartDias', title: 'Média de Cupons por Dia da Semana' },
+            { id: 'chartProdutos', title: 'Top Produtos com Desconto' },
+            ...(comTabela && chartsObj.chartTabelas ? [{ id: 'chartTabelas', title: 'Itens com Desconto por Tabela (nº de lojas · itens por loja)' }] : []),
+            ...(mostrarValores ? [{ id: 'chartFin', title: 'Análise Financeira: Vendido vs Margem vs Desconto' }] : [])
         ];
-        if (mostrarValores) {
-            chartPairs.push([{ id: 'chartFin', title: '7. Análise Financeira: Vendido vs Margem vs Desconto' }]);
-        }
+        // Numera e agrupa de 2 em 2 (esquerda/direita)
+        const chartPairs = [];
+        listaGraficos.forEach((g, i) => {
+            const item = { ...g, title: `${i + 1}. ${g.title}` };
+            if (i % 2 === 0) chartPairs.push([item]); else chartPairs[chartPairs.length - 1].push(item);
+        });
 
         let startRow = 1;
 
@@ -568,7 +752,7 @@ async function exportarExcelProfissional() {
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `relatorio semana ${semanaId}.xlsx`;
+        link.download = `relatorio ${ehMensal ? 'mensal' : 'semana'} ${semanaId}.xlsx`;
         link.click();
         URL.revokeObjectURL(link.href);
 

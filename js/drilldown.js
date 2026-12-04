@@ -14,7 +14,8 @@ const DRILL_CONFIG = {
     chartProdutos: { campo: c => c.chaveProduto, visao: 'cupons', titulo: (k, itens) => `Cupons com ${itens.length ? itens[0].produto : k}` },
     chartCat: { campo: c => c.cat, visao: 'produtos', titulo: k => `Produtos da categoria ${k}` },
     chartLinhas: { campo: c => c.linha, visao: 'produtos', titulo: k => `Produtos da linha ${k}` },
-    chartDias: { campo: c => c.dia, visao: 'produtos', titulo: k => `Produtos comprados com desconto — ${k}` }
+    chartDias: { campo: c => c.dia, visao: 'produtos', titulo: k => `Produtos comprados com desconto — ${k}` },
+    chartTabelas: { visao: 'tabela', titulo: k => `Tabela de desconto: ${k}` }
 };
 
 // Campos de um registro, calculados da mesma forma que na Visão Geral
@@ -42,19 +43,37 @@ function abrirDetalhe(ctxId, indice) {
     const chave = (DRILL_KEYS[ctxId] || [])[indice];
     if (!cfg || chave === undefined) return;
 
-    const itens = GLOBAL_RECORDS.map(derivarCampos).filter(c => cfg.campo(c) === chave);
+    // A tabela de desconto já vem agregada da Visão Geral (GLOBAL_EXPORT_DATA.porTabela)
+    const itens = cfg.campo ? GLOBAL_RECORDS.map(derivarCampos).filter(c => cfg.campo(c) === chave) : [];
 
     let conteudo;
-    if (cfg.visao === 'cupons') {
+    if (cfg.visao === 'tabela') {
+        conteudo = montarVisaoTabela(chave);
+    } else if (cfg.visao === 'cupons') {
         conteudo = montarVisaoCupons(itens);
     } else {
         conteudo = montarVisaoProdutos(itens);
     }
 
-    document.getElementById('drill-title').innerText = cfg.titulo(chave, itens);
-    document.getElementById('drill-sub').innerText = conteudo.resumo;
-    document.getElementById('drill-thead').innerHTML = conteudo.thead;
-    document.getElementById('drill-tbody').innerHTML = conteudo.tbody;
+    mostrarDetalhe({
+        titulo: cfg.titulo(chave, itens),
+        resumo: conteudo.resumo,
+        secoes: conteudo.secoes || [{ thead: conteudo.thead, tbody: conteudo.tbody }]
+    });
+}
+
+// Abre a janela de detalhe com uma ou mais tabelas (secoes: [{ titulo?, thead, tbody }])
+function mostrarDetalhe({ titulo, resumo, secoes }) {
+    document.getElementById('drill-title').innerText = titulo;
+    document.getElementById('drill-sub').innerText = resumo || '';
+    document.getElementById('drill-body').innerHTML = secoes.map(s => `
+        ${s.titulo ? `<h4 class="drill-secao">${escapeHtml(s.titulo)}</h4>` : ''}
+        <table class="comp-table rec-table">
+            <thead>${s.thead}</thead>
+            <tbody>${s.tbody}</tbody>
+        </table>
+    `).join('');
+    document.getElementById('drill-body').scrollTop = 0;
     document.getElementById('drill-modal').classList.remove('hidden');
 }
 
@@ -127,6 +146,76 @@ function montarVisaoProdutos(itens) {
             : 'Esta planilha não tem coluna de produto.',
         thead: '<tr><th>Produto</th><th>Linha</th><th>Cupons</th><th>Unidades</th><th>Lojas</th></tr>',
         tbody: tbody || semDados(5)
+    };
+}
+
+const DETALHE_TABELA_LIMITE = 15;
+
+// Detalhe de uma tabela de desconto: top categorias, top produtos recorrentes e ranking das lojas
+function montarVisaoTabela(nome) {
+    const res = GLOBAL_EXPORT_DATA.porTabela;
+    const t = res && res.tabelas.find(x => x.nome === nome);
+    if (!t) return { resumo: 'Tabela sem dados.', secoes: [{ thead: '', tbody: semDados(1) }] };
+
+    const cli = n => res.temCliente ? fmtInt(n) : '—';
+
+    const categorias = t.categorias.slice(0, DETALHE_TABELA_LIMITE).map(c => `
+        <tr>
+            <td><strong>${escapeHtml(c.nome)}</strong></td>
+            <td>${fmtInt(c.itens)}</td>
+            <td>${fmtInt(c.qtd)}</td>
+            <td>${fmtInt(c.lojas)}</td>
+            <td>${cli(c.clientes)}</td>
+            <td>${tagClasseCategoria(c.classe)}</td>
+        </tr>
+    `).join('');
+
+    const produtos = t.produtos.slice(0, DETALHE_TABELA_LIMITE).map(p => `
+        <tr>
+            <td><strong>${escapeHtml(p.nome)}</strong><div class="rec-sub">${escapeHtml(p.fabricante)}</div></td>
+            <td>${fmtInt(p.lojas)}</td>
+            <td>${cli(p.clientes)}</td>
+            <td>${fmtInt(p.itens)}</td>
+            <td>${fmtInt(p.qtd)}</td>
+            <td>${fmtInt(p.dias)}</td>
+        </tr>
+    `).join('');
+
+    const lojas = t.lojasRanking.map((l, idx) => `
+        <tr${l.itens ? '' : ' class="linha-zerada"'}>
+            <td>${idx + 1}º</td>
+            <td><strong>${escapeHtml(l.nome)}</strong></td>
+            <td>${fmtInt(l.itens)}</td>
+            <td>${fmtInt(l.qtd)}</td>
+            <td>${fmtInt(l.cupons)}</td>
+            <td>${cli(l.clientes)}</td>
+            <td>${escapeHtml(l.topCategoria) || '<span class="rec-sub">sem desconto no período</span>'}</td>
+        </tr>
+    `).join('');
+
+    const mais = (lista, rotulo) => lista.length > DETALHE_TABELA_LIMITE ? ` (top ${DETALHE_TABELA_LIMITE} de ${fmtInt(lista.length)} ${rotulo})` : '';
+
+    return {
+        resumo: `${fmtInt(t.lojasTabela)} loja(s) na tabela, ${fmtInt(t.lojasAtivas)} com desconto · ${fmtInt(t.itens)} itens · ` +
+            `${fmtInt(t.qtd)} unidades · ${fmtInt(t.cupons)} cupons` + (res.temCliente ? ` · ${fmtInt(t.clientes)} clientes` : '') +
+            ` · ${fmtNumBR(t.itensPorLoja, 1)} itens/loja`,
+        secoes: [
+            {
+                titulo: `Top categorias${mais(t.categorias, 'categorias')}`,
+                thead: '<tr><th>Categoria</th><th>Itens</th><th>Qtd</th><th>Lojas</th><th>Clientes</th><th>Perfil</th></tr>',
+                tbody: categorias || semDados(6)
+            },
+            {
+                titulo: `Top produtos recorrentes (mais lojas e clientes)${mais(t.produtos, 'produtos')}`,
+                thead: '<tr><th>Produto</th><th>Lojas</th><th>Clientes</th><th>Itens</th><th>Qtd</th><th>Dias</th></tr>',
+                tbody: produtos || semDados(6)
+            },
+            {
+                titulo: `Ranking das lojas da tabela`,
+                thead: '<tr><th>#</th><th>Loja</th><th>Itens</th><th>Qtd</th><th>Cupons</th><th>Clientes</th><th>Categoria principal</th></tr>',
+                tbody: lojas || semDados(7)
+            }
+        ]
     };
 }
 
