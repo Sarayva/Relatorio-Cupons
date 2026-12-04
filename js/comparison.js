@@ -787,7 +787,7 @@ function renderComparativoTabelas(compMultiRes) {
     if (legendaM) {
         const nDestaque = matriz.linhas.filter(l => l.destaque).length;
         legendaM.innerText = `Itens com desconto nos períodos selecionados. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
-            (matriz.linhas.length > MATRIZ_LIMITE_LINHAS ? ` · mostrando ${MATRIZ_LIMITE_LINHAS} de ${matriz.linhas.length} categorias.` : '.');
+            (matriz.linhas.length > MATRIZ_LIMITE_LINHAS ? ` · mostrando ${MATRIZ_LIMITE_LINHAS} de ${matriz.linhas.length} categorias (todas na aba "Tabela x Categoria" do Excel).` : '.');
     }
 }
 

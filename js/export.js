@@ -33,6 +33,22 @@ function obterIdentificadorSemana(records) {
     return 'atual';
 }
 
+// Matriz Categoria x Tabela a partir da Visão Geral, no formato de compararTabelas (comparison.js)
+function matrizDaVisaoGeral(porTabela) {
+    const tabelas = porTabela.tabelas.map(tb => tb.nome);
+    const porCat = {};
+    porTabela.tabelas.forEach(tb => tb.categorias.forEach(c => {
+        if (!porCat[c.nome]) porCat[c.nome] = { cat: c.nome, porTabela: {}, total: 0 };
+        porCat[c.nome].porTabela[tb.nome] = c.itens;
+        porCat[c.nome].total += c.itens;
+    }));
+    const linhas = Object.values(porCat).map(l => {
+        const nTabelas = Object.keys(l.porTabela).length;
+        return { ...l, nTabelas, destaque: nTabelas >= MATRIZ_MIN_TABELAS };
+    }).sort((a, b) => b.nTabelas - a.nTabelas || b.total - a.total || a.cat.localeCompare(b.cat));
+    return { tabelas, linhas };
+}
+
 async function exportarExcelProfissional() {
     if (!GLOBAL_RECORDS.length) return;
 
@@ -47,9 +63,15 @@ async function exportarExcelProfissional() {
         workbook.lastModifiedBy = 'FarmaPaulo';
         workbook.created = new Date();
 
-        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto } = GLOBAL_EXPORT_DATA;
+        const { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto, porTabela } = GLOBAL_EXPORT_DATA;
         const mostrarValores = APP_CONFIG.mostrarValores;
         const totCupons = arrLojas.reduce((a, b) => a + b.q, 0);
+
+        // Coluna "Tabela de desconto" nas abas com loja: só com o .txt das tabelas carregado
+        const comTabela = !!porTabela;
+        const colTabela = nome => comTabela ? [getTabelaPorNomeLoja(nome)] : [];
+        const colTabelas = lojas => comTabela ? [listarTabelasDasLojas(lojas)] : [];
+        const t = comTabela ? 1 : 0;
 
         const HEADER_BG = 'FFC0392B';
         const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -174,7 +196,7 @@ async function exportarExcelProfissional() {
 
         // 2. ABA POR LOJA
         const wsLojas = workbook.addWorksheet('Por Loja', { views: [{ state: 'frozen', ySplit: 1 }] });
-        const hLojas = wsLojas.addRow(['Posição', 'Loja / Unidade', 'Qtd. Cupons', '% do Total na Rede', 'Status Operacional']);
+        const hLojas = wsLojas.addRow(['Posição', 'Loja / Unidade', ...(comTabela ? ['Tabela de desconto'] : []), 'Qtd. Cupons', '% do Total na Rede', 'Status Operacional']);
         formatHeaderRow(hLojas);
 
         const mediaLoja = totCupons / (arrLojas.length || 1);
@@ -194,12 +216,12 @@ async function exportarExcelProfissional() {
                 statusFg = 'FFB9770E';
             }
 
-            const row = wsLojas.addRow([idx + 1, l.nome, l.q, pct, statusText]);
-            row.getCell(3).numFmt = '#,##0';
-            row.getCell(4).numFmt = '0.0%';
+            const row = wsLojas.addRow([idx + 1, l.nome, ...colTabela(l.nome), l.q, pct, statusText]);
+            row.getCell(3 + t).numFmt = '#,##0';
+            row.getCell(4 + t).numFmt = '0.0%';
 
-            const cellQtd = row.getCell(3);
-            const cellStatus = row.getCell(5);
+            const cellQtd = row.getCell(3 + t);
+            const cellStatus = row.getCell(5 + t);
 
             cellQtd.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusBg } };
             cellQtd.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: statusFg } };
@@ -300,21 +322,46 @@ async function exportarExcelProfissional() {
             const temEan = recorrencia.produtos.some(p => p.ean);
             const c = temEan ? 1 : 0;
             addSheetTabela('Por Produto',
-                ['Posição', 'Cód. Interno', ...(temEan ? ['EAN'] : []), 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', 'Recorrência'],
-                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, ...(temEan ? [p.ean] : []), p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), marcaRecorrente(p)]),
+                ['Posição', 'Cód. Interno', ...(temEan ? ['EAN'] : []), 'Produto', 'Fabricante', 'Linha', 'Qtd. Cupons', 'Itens Vendidos', `Dias com Desconto (de ${totalDias})`, 'Qtd. Lojas', 'Lojas', ...(comTabela ? ['Tabelas de desconto'] : []), 'Recorrência'],
+                recorrencia.produtos.map((p, idx) => [idx + 1, p.cod, ...(temEan ? [p.ean] : []), p.nome, p.fabricante, p.linha, p.cupons, p.qtd, p.dias, p.lojas.length, listaLojas(p.lojas), ...colTabelas(p.lojas), marcaRecorrente(p)]),
                 // Codigos como texto: evita notacao cientifica no Excel
                 { 2: '@', ...(temEan ? { 3: '@' } : {}), [6 + c]: '#,##0', [7 + c]: '#,##0', [8 + c]: '#,##0', [9 + c]: '#,##0' });
         }
 
         addSheetTabela('Recorrência Vendedores',
-            ['Posição', 'Vendedor', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Lojas', 'Recorrência'],
-            recorrencia.vendedores.map((v, idx) => [idx + 1, v.nome, v.dias, v.cupons, v.qtd, listaLojas(v.lojas), marcaRecorrente(v)]),
+            ['Posição', 'Vendedor', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Lojas', ...(comTabela ? ['Tabelas de desconto'] : []), 'Recorrência'],
+            recorrencia.vendedores.map((v, idx) => [idx + 1, v.nome, v.dias, v.cupons, v.qtd, listaLojas(v.lojas), ...colTabelas(v.lojas), marcaRecorrente(v)]),
             { 3: '#,##0', 4: '#,##0', 5: '#,##0' });
 
         addSheetTabela('Recorrência Lojas',
-            ['Posição', 'Loja', `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Qtd. Vendedores', 'Recorrência'],
-            recorrencia.lojas.map((l, idx) => [idx + 1, l.nome, l.dias, l.cupons, l.qtd, l.vendedores.length, marcaRecorrente(l)]),
-            { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0' });
+            ['Posição', 'Loja', ...(comTabela ? ['Tabela de desconto'] : []), `Dias com Desconto (de ${totalDias})`, 'Qtd. Cupons', 'Itens Vendidos', 'Qtd. Vendedores', 'Recorrência'],
+            recorrencia.lojas.map((l, idx) => [idx + 1, l.nome, ...colTabela(l.nome), l.dias, l.cupons, l.qtd, l.vendedores.length, marcaRecorrente(l)]),
+            { [3 + t]: '#,##0', [4 + t]: '#,##0', [5 + t]: '#,##0', [6 + t]: '#,##0' });
+
+        // 5d. ABAS POR TABELA DE DESCONTO (só com o .txt das tabelas carregado)
+        if (comTabela) {
+            addSheetTabela('Por Tabela',
+                ['Posição', 'Tabela de desconto', 'Lojas na Tabela', 'Lojas com Desconto', 'Qtd. Cupons', 'Itens com Desconto', 'Qtd. Vendida', 'Itens por Loja', 'Top 3 Categorias (itens)'],
+                porTabela.tabelas.map((tb, idx) => [idx + 1, tb.nome, tb.lojasTabela, tb.lojasAtivas, tb.cupons, tb.itens, tb.qtd, tb.itensPorLoja,
+                    tb.categorias.slice(0, 3).map(c => `${c.nome} (${c.itens}, ${c.classe.toLowerCase()})`).join('; ')]),
+                { 3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0.0' });
+
+            // Matriz do Comparativo (períodos selecionados); planilha sem datas usa o total da Visão Geral
+            const periodosExp = (typeof GLOBAL_SELECTED_WEEKS !== 'undefined' && GLOBAL_SELECTED_WEEKS.length) ? GLOBAL_SELECTED_WEEKS : Object.keys(GLOBAL_SEMANAS_MAP);
+            const matriz = (periodosExp.length && processarComparativoMultiSemanas(GLOBAL_SEMANAS_MAP, periodosExp)?.matrizCatTabela) || matrizDaVisaoGeral(porTabela);
+            const wsMatriz = addSheetTabela('Tabela x Categoria',
+                ['Categoria', ...matriz.tabelas, 'Total Itens', 'Nº Tabelas', `Em ${MATRIZ_MIN_TABELAS}+ tabelas`],
+                matriz.linhas.map(l => [l.cat, ...matriz.tabelas.map(tb => l.porTabela[tb] || 0), l.total, l.nTabelas, l.destaque ? 'SIM' : '']),
+                Object.fromEntries(Array.from({ length: matriz.tabelas.length + 2 }, (_, i) => [i + 2, '#,##0'])));
+            // Categorias em 3+ tabelas em destaque, como na tela
+            wsMatriz.eachRow((row, rowNum) => {
+                if (rowNum === 1 || row.getCell(matriz.tabelas.length + 4).value !== 'SIM') return;
+                [1, matriz.tabelas.length + 4].forEach(c => {
+                    row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFADBD8' } };
+                    row.getCell(c).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFC0392B' } };
+                });
+            });
+        }
 
         // 6. ABA COMPARATIVO COMPLETO (LOJAS, VENDEDORES E LINHAS)
         const listaSemanasExp = Object.keys(GLOBAL_SEMANAS_MAP);
@@ -327,7 +374,7 @@ async function exportarExcelProfissional() {
                 const sems = compMultiRes.semanasSelecionadas;
 
                 // TÍTULO DO COMPARATIVO
-                const colCount = sems.length + 2;
+                const colCount = sems.length + 2 + t;
                 wsComp.mergeCells(1, 1, 1, colCount);
                 const tCompCell = wsComp.getCell('A1');
                 tCompCell.value = `RELATÓRIO COMPARATIVO SEMANAL MULTI-BARRAS (${sems.join(' | ')})`;
@@ -378,14 +425,14 @@ async function exportarExcelProfissional() {
                 rIdx++;
 
                 const hCompLojas = wsComp.getRow(rIdx);
-                hCompLojas.values = ['Loja / Unidade', ...sems.map(s => `Cupons (${s})`), 'Total Cupons'];
+                hCompLojas.values = ['Loja / Unidade', ...(comTabela ? ['Tabela de desconto'] : []), ...sems.map(s => `Cupons (${s})`), 'Total Cupons'];
                 formatHeaderRow(hCompLojas);
                 rIdx++;
 
                 compMultiRes.lojas.forEach(l => {
                     const row = wsComp.getRow(rIdx);
-                    row.values = [l.loja, ...sems.map(s => l.porSemana[s] || 0), l.total];
-                    for (let c = 2; c <= sems.length + 2; c++) {
+                    row.values = [l.loja, ...colTabela(l.loja), ...sems.map(s => l.porSemana[s] || 0), l.total];
+                    for (let c = 2 + t; c <= sems.length + 2 + t; c++) {
                         row.getCell(c).numFmt = '#,##0';
                     }
                     rIdx++;

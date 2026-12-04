@@ -122,6 +122,17 @@ function getTabelaLoja(r) {
     return getTabelaPorNumero(getNumeroLoja(r));
 }
 
+// Tabela a partir do nome de loja já formatado ("006 - 24HORAS", "Loja 99"), usado na exportação
+function getTabelaPorNomeLoja(nome) {
+    const m = String(nome || '').match(/(\d+)/);
+    return getTabelaPorNumero(m ? Number(m[1]) : null);
+}
+
+// "PRIME, FLEX" com as tabelas distintas de uma lista de lojas
+function listarTabelasDasLojas(lojas) {
+    return Array.from(new Set(lojas.map(getTabelaPorNomeLoja))).sort().join(', ');
+}
+
 function nomeLojaPorNumero(numero) {
     return STORE_MAP[numero] || `Loja ${numero}`;
 }
