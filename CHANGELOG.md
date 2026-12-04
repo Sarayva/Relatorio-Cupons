@@ -6,6 +6,12 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.3.1] - 2026-12-04
+
+### Alterado
+- Comparativo mensal: o período aparece como data ("01/10/26 a 31/10/26")
+  em vez do nome do arquivo ("tipo-desconto-20261001-20261031 (1)").
+
 ## [1.3.0] - 2026-12-04
 
 ### Adicionado
