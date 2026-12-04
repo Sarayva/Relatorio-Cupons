@@ -6,6 +6,24 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.4.0] - 2026-12-04
+
+### Adicionado
+- Excel: seção "Itens com desconto por tabela de desconto" no
+  Comparativo Completo (itens por período, variação e categoria que
+  mais cresceu), igual à da tela.
+- Excel: gráfico de itens por tabela de desconto na aba "Gráficos".
+- Excel: o Resumo Executivo mostra os períodos comparados, as tabelas
+  de desconto carregadas e o filtro de tabela aplicado.
+- Excel: a seção de vendedores do comparativo avisa quando mostra só
+  os 20 primeiros.
+
+### Corrigido
+- Excel do comparativo mensal chamava os meses de "semana" (título,
+  colunas e nome do arquivo). O nome do arquivo agora traz o ano.
+- Primeira linha da evolução mostrava variação 0,0% em vez de "—".
+- Coluna A muito larga no Resumo Executivo e no Comparativo Completo.
+
 ## [1.3.1] - 2026-12-04
 
 ### Alterado
