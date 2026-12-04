@@ -1005,6 +1005,15 @@
             background: var(--header-bg);
         }
 
+        .celula-clicavel {
+            cursor: pointer;
+        }
+
+        .celula-clicavel:hover {
+            outline: 2px solid var(--accent, #0078d4);
+            outline-offset: -2px;
+        }
+
         .linha-zerada td {
             color: var(--text-muted);
         }
@@ -1505,7 +1514,7 @@
                 </div>
                 <div id="comp-tabelas-secao" class="hidden">
                     <div class="chart-card" style="margin-top: 1.5rem;">
-                        <div class="chart-header">🏷️ Por Tabela de Desconto <span class="rec-sub">· itens com desconto por período</span></div>
+                        <div class="chart-header">🏷️ Por Tabela de Desconto <span class="rec-sub">· itens com desconto por período · clique numa tabela para ver o detalhe</span></div>
                         <div style="overflow-x: auto;">
                             <table class="comp-table">
                                 <thead id="thead-comp-tabelas"></thead>

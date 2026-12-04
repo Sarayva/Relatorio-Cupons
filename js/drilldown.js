@@ -298,8 +298,145 @@ function initDrilldown() {
         const tr = e.target.closest('tr[data-acao]');
         const tela = PILHA_DETALHE[PILHA_DETALHE.length - 1];
         const abrir = tr && tela?.acoes?.[Number(tr.dataset.acao)];
-        if (abrir) mostrarDetalhe(abrir(), { empilhar: true });
+        const proxima = abrir && abrir();
+        if (proxima) mostrarDetalhe(proxima, { empilhar: true });
     });
     modal.addEventListener('click', e => { if (e.target === modal) fecharDetalhe(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharDetalhe(); });
+}
+
+// ==========================================
+// COMPARATIVO: DETALHE PERÍODO A PERÍODO
+// ==========================================
+// Clicar numa tabela de desconto (ou numa célula da matriz Categoria x Tabela) no
+// Comparativo abre categorias, lojas e produtos com os itens de cada período.
+
+// Períodos selecionados no Comparativo, gravados por renderComparativoTabelas
+let COMP_TABELAS_PERIODOS = [];
+
+const COMP_DETALHE_LIMITE = 15;
+
+// Linhas da planilha de cada período (na ordem de `periodos`) que passam no filtro
+function registrosPorPeriodo(periodos, filtro) {
+    return periodos.map(p => (GLOBAL_SEMANAS_MAP[p]?.registros || []).filter(filtro));
+}
+
+// Itens (linhas com desconto) por chave em cada período, ordenados pelo total
+function contarPorPeriodo(periodos, regsPorPeriodo, chaveDe, nomeDe) {
+    const mapa = {};
+    regsPorPeriodo.forEach((regs, i) => regs.forEach(r => {
+        const chave = chaveDe(r);
+        if (chave === null || chave === undefined || chave === '') return;
+        if (!mapa[chave]) mapa[chave] = { chave, nome: nomeDe(r), porPeriodo: periodos.map(() => 0), total: 0, lojas: new Set() };
+        mapa[chave].porPeriodo[i]++;
+        mapa[chave].total++;
+        mapa[chave].lojas.add(getNumeroLoja(r));
+    }));
+    return Object.values(mapa).sort((a, b) => b.total - a.total || String(a.nome).localeCompare(String(b.nome)));
+}
+
+// Tabela "Nome | período 1 | período 2 | ... | Total | Variação | Lojas", linhas clicáveis
+// colLojas: false na seção de lojas, onde a contagem seria sempre 1
+function secaoComparativa({ titulo, rotulo, periodos, linhas, acoes, abrir, dica, limite = Infinity, colLojas = true }) {
+    const comparavel = periodos.length >= 2;
+    const visiveis = linhas.slice(0, limite);
+    const corte = linhas.length > visiveis.length ? ` (top ${visiveis.length} de ${fmtInt(linhas.length)})` : '';
+    const tbody = visiveis.map(l => `
+        <tr${!l.total ? ' class="linha-zerada"' : abrir ? atributosAcao(acoes, () => abrir(l), dica) : ''}>
+            <td><strong>${escapeHtml(l.nome)}</strong></td>
+            ${l.porPeriodo.map(n => `<td>${fmtInt(n)}</td>`).join('')}
+            <td><strong>${fmtInt(l.total)}</strong></td>
+            ${comparavel ? `<td>${badgeVariacaoHtml(variacaoEntrePeriodos(l.porPeriodo[0], l.porPeriodo[l.porPeriodo.length - 1]))}</td>` : ''}
+            ${colLojas ? `<td>${fmtInt(l.lojas.size)}</td>` : ''}
+        </tr>
+    `).join('');
+    const colunas = periodos.length + 2 + (comparavel ? 1 : 0) + (colLojas ? 1 : 0);
+    return {
+        titulo: `${titulo}${corte}`,
+        thead: `<tr><th>${rotulo}</th>${periodos.map(p => `<th>${escapeHtml(p)}</th>`).join('')}<th>Total Itens</th>` +
+            `${comparavel ? `<th>Variação %${periodos.length > 2 ? ' (1º → último)' : ''}</th>` : ''}${colLojas ? '<th>Lojas</th>' : ''}</tr>`,
+        tbody: tbody || semDados(colunas)
+    };
+}
+
+function variacaoEntrePeriodos(ini, fim) {
+    return ini > 0 ? ((fim - ini) / ini) * 100 : (fim > 0 ? Infinity : 0);
+}
+
+// "Itens: 109 → 122 (+11,9%)" entre o 1º e o último período
+function resumoItensPeriodos(regsPorPeriodo) {
+    const n = regsPorPeriodo.map(r => r.length);
+    if (n.length < 2) return `${fmtInt(n[0] || 0)} itens`;
+    const v = variacaoEntrePeriodos(n[0], n[n.length - 1]);
+    return `Itens por período: ${n.map(fmtInt).join(' → ')}` + (v === Infinity ? ' (novo)' : ` (${formatDeltaPct(v)})`);
+}
+
+const juntarPeriodos = regsPorPeriodo => regsPorPeriodo.flat();
+
+// Produtos de um recorte (categoria, categoria x tabela) período a período; clicar abre os cupons
+function visaoProdutosComparativa(titulo, periodos, regsPorPeriodo) {
+    const acoes = [];
+    const produtos = contarPorPeriodo(periodos, regsPorPeriodo, getChaveProduto, r => getFieldValue(r, 'produto'));
+    const todos = juntarPeriodos(regsPorPeriodo);
+    return {
+        titulo,
+        resumo: `${resumoItensPeriodos(regsPorPeriodo)} · ${fmtInt(produtos.length)} produto(s)`,
+        secoes: [secaoComparativa({
+            titulo: 'Produtos · clique para ver os cupons', rotulo: 'Produto', periodos, linhas: produtos, acoes,
+            abrir: p => visaoCuponsDe(`Cupons com ${p.nome}`, todos.filter(r => getChaveProduto(r) === p.chave)),
+            dica: 'Ver os cupons deste produto'
+        })],
+        acoes
+    };
+}
+
+// Detalhe de uma tabela de desconto no Comparativo
+function abrirDetalheTabelaComparativo(nome) {
+    const periodos = COMP_TABELAS_PERIODOS;
+    if (!periodos.length) return;
+    const regs = registrosPorPeriodo(periodos, r => getTabelaLoja(r) === nome);
+    const todos = juntarPeriodos(regs);
+    const acoes = [];
+
+    const categorias = contarPorPeriodo(periodos, regs, r => getFieldValue(r, 'categoria'), r => getFieldValue(r, 'categoria'));
+
+    // Lojas da tabela pelo .txt, inclusive as sem desconto nos períodos (aparecem zeradas)
+    const lojas = contarPorPeriodo(periodos, regs, getNumeroLoja, r => nomeLojaPorNumero(getNumeroLoja(r)));
+    const lojasDoTxt = TABELAS_DESCONTO?.tabelas.find(t => t.nome === nome)?.lojas || [];
+    lojasDoTxt.filter(n => !lojas.some(l => l.chave === n)).forEach(n => lojas.push(
+        { chave: n, nome: nomeLojaPorNumero(n), porPeriodo: periodos.map(() => 0), total: 0, lojas: new Set() }));
+
+    const produtos = contarPorPeriodo(periodos, regs, getChaveProduto, r => getFieldValue(r, 'produto'));
+
+    mostrarDetalhe({
+        titulo: `Tabela de desconto: ${nome} · comparativo`,
+        resumo: `${resumoItensPeriodos(regs)} · ${fmtInt(lojasDoTxt.length || lojas.length)} loja(s) na tabela`,
+        secoes: [
+            secaoComparativa({
+                titulo: 'Categorias · clique para ver os produtos', rotulo: 'Categoria', periodos, linhas: categorias, acoes,
+                limite: COMP_DETALHE_LIMITE, dica: 'Ver os produtos desta categoria na tabela',
+                abrir: c => visaoProdutosComparativa(`${c.nome} · tabela ${nome}`, periodos,
+                    regs.map(rs => rs.filter(r => getFieldValue(r, 'categoria') === c.chave)))
+            }),
+            secaoComparativa({
+                titulo: 'Lojas da tabela · clique para ver os cupons', rotulo: 'Loja', periodos, linhas: lojas, acoes,
+                dica: 'Ver os cupons desta loja', colLojas: false,
+                abrir: l => visaoCuponsDe(`Cupons da loja ${l.nome} · tabela ${nome}`, todos.filter(r => getNumeroLoja(r) === l.chave))
+            }),
+            secaoComparativa({
+                titulo: 'Produtos · clique para ver os cupons', rotulo: 'Produto', periodos, linhas: produtos, acoes,
+                limite: COMP_DETALHE_LIMITE, dica: 'Ver os cupons deste produto na tabela',
+                abrir: p => visaoCuponsDe(`Cupons com ${p.nome} · tabela ${nome}`, todos.filter(r => getChaveProduto(r) === p.chave))
+            })
+        ],
+        acoes
+    });
+}
+
+// Célula da matriz Categoria x Tabela: produtos da categoria naquela tabela
+function abrirDetalheMatrizComparativo(cat, tabela) {
+    const periodos = COMP_TABELAS_PERIODOS;
+    if (!periodos.length) return;
+    const regs = registrosPorPeriodo(periodos, r => getTabelaLoja(r) === tabela && getFieldValue(r, 'categoria') === cat);
+    mostrarDetalhe(visaoProdutosComparativa(`${cat} · tabela ${tabela}`, periodos, regs));
 }

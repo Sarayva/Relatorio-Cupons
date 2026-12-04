@@ -713,6 +713,13 @@ function renderComparativoDashboard(compMultiRes) {
 
 const MATRIZ_LIMITE_LINHAS = 30;
 
+// Selo de variação % (vermelho = mais itens com desconto, verde = menos)
+function badgeVariacaoHtml(v) {
+    if (v === null) return '<span class="rec-sub">—</span>';
+    if (v === Infinity) return '<span class="delta-badge red">novo</span>';
+    return `<span class="delta-badge ${v > 0 ? 'red' : v < 0 ? 'green' : 'neutral'}">${v !== 0 ? formatDeltaPct(v) : '0,0%'}</span>`;
+}
+
 // "Por tabela de desconto" (período a período + variação) e matriz Categoria x Tabela
 function renderComparativoTabelas(compMultiRes) {
     const temDados = !!compMultiRes.tabelas;
@@ -723,6 +730,8 @@ function renderComparativoTabelas(compMultiRes) {
     const semanas = compMultiRes.semanasSelecionadas;
     const comparavel = semanas.length >= 2;
     const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+    // Períodos usados pelo detalhe ao clicar (drilldown.js)
+    COMP_TABELAS_PERIODOS = [...semanas];
 
     const thead = document.getElementById('thead-comp-tabelas');
     if (thead) {
@@ -737,25 +746,23 @@ function renderComparativoTabelas(compMultiRes) {
         `;
     }
 
-    const badgeVariacao = v => {
-        if (v === null) return '<span class="rec-sub">—</span>';
-        if (v === Infinity) return '<span class="delta-badge red">novo</span>';
-        return `<span class="delta-badge ${v > 0 ? 'red' : v < 0 ? 'green' : 'neutral'}">${v !== 0 ? formatDeltaPct(v) : '0,0%'}</span>`;
-    };
-
     const tbody = document.getElementById('tbody-comp-tabelas');
     if (tbody) {
-        tbody.innerHTML = compMultiRes.tabelas.map(t => `
-            <tr>
+        tbody.innerHTML = compMultiRes.tabelas.map((t, idx) => `
+            <tr class="linha-clicavel" data-idx="${idx}" title="Ver categorias, lojas e produtos da tabela período a período">
                 <td><span class="dot-tabela" style="background:${getCorTabela(t.tabela)}"></span><strong>${escapeHtml(t.tabela)}</strong></td>
                 ${semanas.map(s => `<td>${fmt(t.porSemana[s])} itens</td>`).join('')}
                 <td><strong>${fmt(t.total)}</strong></td>
-                <td>${badgeVariacao(t.variacao)}</td>
+                <td>${badgeVariacaoHtml(t.variacao)}</td>
                 <td>${t.catMaisCresceu
                     ? `${escapeHtml(t.catMaisCresceu.cat)} <span class="rec-sub">(+${fmt(t.catMaisCresceu.delta)}: ${fmt(t.catMaisCresceu.de)} → ${fmt(t.catMaisCresceu.para)})</span>`
                     : `<span class="rec-sub">${comparavel ? 'nenhuma cresceu' : 'selecione 2+ períodos'}</span>`}</td>
             </tr>
         `).join('') || `<tr><td colspan="${semanas.length + 4}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+        tbody.onclick = e => {
+            const tr = e.target.closest('tr[data-idx]');
+            if (tr) abrirDetalheTabelaComparativo(compMultiRes.tabelas[Number(tr.dataset.idx)].tabela);
+        };
     }
 
     const matriz = compMultiRes.matrizCatTabela;
@@ -774,26 +781,30 @@ function renderComparativoTabelas(compMultiRes) {
     const tbodyM = document.getElementById('tbody-comp-matriz');
     if (tbodyM) {
         const maxCelula = Math.max(1, ...matriz.linhas.flatMap(l => Object.values(l.porTabela)));
-        tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map(l => `
+        tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map((l, il) => `
             <tr class="${l.destaque ? 'matriz-destaque' : ''}">
                 <td><strong>${escapeHtml(l.cat)}</strong>${l.destaque ? ` <span class="tag-classe espalhado">${l.nTabelas} tabelas</span>` : ''}</td>
-                ${matriz.tabelas.map(t => {
+                ${matriz.tabelas.map((t, it) => {
                     const n = l.porTabela[t] || 0;
                     // Fundo proporcional ao nº de itens (mapa de calor)
                     return n
-                        ? `<td class="matriz-celula" style="background: rgba(0, 120, 212, ${(0.12 + 0.5 * n / maxCelula).toFixed(2)});">${fmt(n)}</td>`
+                        ? `<td class="matriz-celula celula-clicavel" data-l="${il}" data-t="${it}" title="Ver os produtos desta categoria na tabela" style="background: rgba(0, 120, 212, ${(0.12 + 0.5 * n / maxCelula).toFixed(2)});">${fmt(n)}</td>`
                         : '<td class="matriz-celula rec-sub">·</td>';
                 }).join('')}
                 <td><strong>${fmt(l.total)}</strong></td>
                 <td>${l.nTabelas}</td>
             </tr>
         `).join('') || `<tr><td colspan="${matriz.tabelas.length + 3}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
+        tbodyM.onclick = e => {
+            const td = e.target.closest('td[data-l]');
+            if (td) abrirDetalheMatrizComparativo(matriz.linhas[Number(td.dataset.l)].cat, matriz.tabelas[Number(td.dataset.t)]);
+        };
     }
 
     const legendaM = document.getElementById('comp-matriz-legenda');
     if (legendaM) {
         const nDestaque = matriz.linhas.filter(l => l.destaque).length;
-        legendaM.innerText = `Itens com desconto nos períodos selecionados. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
+        legendaM.innerText = `Itens com desconto nos períodos selecionados; clique num número para ver os produtos. Em destaque: ${nDestaque} categoria(s) em ${MATRIZ_MIN_TABELAS}+ tabelas` +
             (matriz.linhas.length > MATRIZ_LIMITE_LINHAS ? ` · mostrando ${MATRIZ_LIMITE_LINHAS} de ${matriz.linhas.length} categorias (todas na aba "Tabela x Categoria" do Excel).` : '.');
     }
 }
