@@ -6,6 +6,26 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.7.0] - 2026-12-11
+
+### Adicionado
+- Botão "Exportar Alterações", na seção "Recorrência por Tabela de
+  Desconto": Excel só com o que mudar em cada tabela de desconto, a
+  partir da regra Espalhado (2+ lojas e 3+ clientes).
+  - Alterações: tabela, nível (categoria inteira ou produto), lojas onde
+    apareceu, cobertura na tabela, prioridade (alta, média, baixa) e,
+    com vários períodos, se a alteração é persistente ou nova.
+  - Por Loja: as mesmas alterações vistas por loja.
+  - Várias Tabelas: o que pede alteração em 3+ tabelas (preço base).
+  - Casos Pontuais: descontos de 1 loja ou 1–2 clientes, com loja e
+    clientes, que não mudam a tabela.
+  - Pendências: lojas da planilha fora do .txt das tabelas.
+  - Tabela com uma loja só considera 3+ clientes.
+- Código da categoria (cadastro em `js/categorias.js`, ligado pelo nome)
+  em todo lugar com categoria: gráficos, resumo e detalhe das tabelas,
+  matriz Categoria x Tabela, comparativo, Excel completo e relatório de
+  alterações. Categorias sem código aparecem em Pendências.
+
 ## [1.6.0] - 2026-12-04
 
 ### Adicionado

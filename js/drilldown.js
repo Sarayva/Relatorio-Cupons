@@ -12,7 +12,7 @@ const DRILL_CONFIG = {
     chartLojas: { campo: c => c.loja, visao: 'cupons', titulo: k => `Cupons da loja ${k}` },
     chartVend: { campo: c => c.vend, visao: 'cupons', titulo: k => `Cupons de ${k}` },
     chartProdutos: { campo: c => c.chaveProduto, visao: 'cupons', titulo: (k, itens) => `Cupons com ${itens.length ? itens[0].produto : k}` },
-    chartCat: { campo: c => c.cat, visao: 'produtos', titulo: k => `Produtos da categoria ${k}` },
+    chartCat: { campo: c => c.cat, visao: 'produtos', titulo: k => `Produtos da categoria ${rotuloCategoria(k)}` },
     chartLinhas: { campo: c => c.linha, visao: 'produtos', titulo: k => `Produtos da linha ${k}` },
     chartDias: { campo: c => c.dia, visao: 'produtos', titulo: k => `Produtos comprados com desconto — ${k}` },
     chartTabelas: { visao: 'tabela', titulo: k => `Tabela de desconto: ${k}` }
@@ -214,9 +214,9 @@ function montarVisaoTabela(nome) {
 
     const categorias = t.categorias.slice(0, DETALHE_TABELA_LIMITE).map(c => `
         <tr${atributosAcao(acoes,
-            () => visaoProdutosDe(`${c.nome} · tabela ${nome}`, regsTabela().filter(r => getFieldValue(r, 'categoria') === c.nome)),
+            () => visaoProdutosDe(`${rotuloCategoria(c.nome)} · tabela ${nome}`, regsTabela().filter(r => getFieldValue(r, 'categoria') === c.nome)),
             'Ver os produtos desta categoria na tabela')}>
-            <td><strong>${escapeHtml(c.nome)}</strong></td>
+            <td><strong>${htmlCategoria(c.nome)}</strong></td>
             <td>${fmtInt(c.itens)}</td>
             <td>${fmtInt(c.qtd)}</td>
             <td>${fmtInt(c.lojas)}</td>
@@ -253,7 +253,7 @@ function montarVisaoTabela(nome) {
             <td>${fmtInt(l.qtd)}</td>
             <td>${fmtInt(l.cupons)}</td>
             <td>${cli(l.clientes)}</td>
-            <td>${escapeHtml(l.topCategoria) || '<span class="rec-sub">sem desconto no período</span>'}</td>
+            <td>${l.topCategoria ? htmlCategoria(l.topCategoria) : '<span class="rec-sub">sem desconto no período</span>'}</td>
         </tr>
     `).join('');
 
@@ -398,7 +398,7 @@ function abrirDetalheTabelaComparativo(nome) {
     const todos = juntarPeriodos(regs);
     const acoes = [];
 
-    const categorias = contarPorPeriodo(periodos, regs, r => getFieldValue(r, 'categoria'), r => getFieldValue(r, 'categoria'));
+    const categorias = contarPorPeriodo(periodos, regs, r => getFieldValue(r, 'categoria'), r => rotuloCategoria(getFieldValue(r, 'categoria')));
 
     // Lojas da tabela pelo .txt, inclusive as sem desconto nos períodos (aparecem zeradas)
     const lojas = contarPorPeriodo(periodos, regs, getNumeroLoja, r => nomeLojaPorNumero(getNumeroLoja(r)));
@@ -438,5 +438,5 @@ function abrirDetalheMatrizComparativo(cat, tabela) {
     const periodos = COMP_TABELAS_PERIODOS;
     if (!periodos.length) return;
     const regs = registrosPorPeriodo(periodos, r => getTabelaLoja(r) === tabela && getFieldValue(r, 'categoria') === cat);
-    mostrarDetalhe(visaoProdutosComparativa(`${cat} · tabela ${tabela}`, periodos, regs));
+    mostrarDetalhe(visaoProdutosComparativa(`${rotuloCategoria(cat)} · tabela ${tabela}`, periodos, regs));
 }

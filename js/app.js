@@ -158,6 +158,11 @@ function initFileInputs() {
     if (btnExport) {
         btnExport.addEventListener('click', exportarExcelProfissional);
     }
+
+    const btnAlteracoes = document.getElementById('btn-export-alteracoes');
+    if (btnAlteracoes) {
+        btnAlteracoes.addEventListener('click', exportarAlteracoes);
+    }
 }
 
 function initDragAndDrop() {

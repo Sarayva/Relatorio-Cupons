@@ -49,6 +49,84 @@ function matrizDaVisaoGeral(porTabela) {
     return { tabelas, linhas };
 }
 
+// Estilo comum dos relatórios Excel: cabeçalho vermelho, zebra, bordas e largura automática
+function criarEstiloExcel(workbook) {
+    const HEADER_BG = 'FFC0392B';
+    const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+    const TITLE_FONT = { name: 'Segoe UI', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
+    const SUBTITLE_FONT = { name: 'Segoe UI', size: 10, italic: true, color: { argb: 'FF566573' } };
+    const THIN_BORDER = {
+        top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        right: { style: 'thin', color: { argb: 'FFE5E7EB' } }
+    };
+
+    const formatHeaderRow = (row, height = 28) => {
+        row.height = height;
+        row.eachCell((cell) => {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+            cell.font = HEADER_FONT;
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FFA6ACAF' } },
+                left: { style: 'thin', color: { argb: 'FFA6ACAF' } },
+                bottom: { style: 'medium', color: { argb: 'FF922B21' } },
+                right: { style: 'thin', color: { argb: 'FFA6ACAF' } }
+            };
+        });
+    };
+
+    const applyZebraAndBorders = (sheet, startRow = 2) => {
+        sheet.eachRow((row, rowNum) => {
+            if (rowNum < startRow) return;
+            const isEven = rowNum % 2 === 0;
+            const bgColor = isEven ? 'FFFFFFFF' : 'FFF9F9FB';
+            row.eachCell((cell) => {
+                if (!cell.fill || !cell.fill.fgColor) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
+                }
+                cell.border = THIN_BORDER;
+                if (!cell.font || !cell.font.bold) {
+                    cell.font = { name: 'Segoe UI', size: 10 };
+                }
+            });
+        });
+    };
+
+    // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
+    const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
+        sheet.columns.forEach(column => {
+            let maxLength = 0;
+            column.eachCell({ includeEmpty: true }, cell => {
+                // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
+                if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
+                let val = cell.value;
+                if (val !== null && val !== undefined) {
+                    let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
+                    if (str.length > maxLength) maxLength = str.length;
+                }
+            });
+            column.width = Math.max(maxLength + 5, 14);
+        });
+    };
+
+    // Cria uma aba de ranking simples: cabecalho + linhas, com formatos por coluna (1-based)
+    const addSheetTabela = (nome, cabecalho, linhas, formatos = {}) => {
+        const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] });
+        formatHeaderRow(ws.addRow(cabecalho));
+        linhas.forEach(valores => {
+            const row = ws.addRow(valores);
+            Object.entries(formatos).forEach(([col, fmt]) => { row.getCell(Number(col)).numFmt = fmt; });
+        });
+        applyZebraAndBorders(ws, 2);
+        autoFitColumns(ws);
+        return ws;
+    };
+
+    return { HEADER_BG, HEADER_FONT, TITLE_FONT, SUBTITLE_FONT, THIN_BORDER, formatHeaderRow, applyZebraAndBorders, autoFitColumns, addSheetTabela };
+}
+
 async function exportarExcelProfissional() {
     if (!GLOBAL_RECORDS.length) return;
 
@@ -75,78 +153,7 @@ async function exportarExcelProfissional() {
         const colTabelas = lojas => comTabela ? [listarTabelasDasLojas(lojas)] : [];
         const t = comTabela ? 1 : 0;
 
-        const HEADER_BG = 'FFC0392B';
-        const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-        const TITLE_FONT = { name: 'Segoe UI', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
-        const SUBTITLE_FONT = { name: 'Segoe UI', size: 10, italic: true, color: { argb: 'FF566573' } };
-        const THIN_BORDER = {
-            top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            right: { style: 'thin', color: { argb: 'FFE5E7EB' } }
-        };
-
-        const formatHeaderRow = (row, height = 28) => {
-            row.height = height;
-            row.eachCell((cell) => {
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
-                cell.font = HEADER_FONT;
-                cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-                cell.border = {
-                    top: { style: 'thin', color: { argb: 'FFA6ACAF' } },
-                    left: { style: 'thin', color: { argb: 'FFA6ACAF' } },
-                    bottom: { style: 'medium', color: { argb: 'FF922B21' } },
-                    right: { style: 'thin', color: { argb: 'FFA6ACAF' } }
-                };
-            });
-        };
-
-        const applyZebraAndBorders = (sheet, startRow = 2) => {
-            sheet.eachRow((row, rowNum) => {
-                if (rowNum < startRow) return;
-                const isEven = rowNum % 2 === 0;
-                const bgColor = isEven ? 'FFFFFFFF' : 'FFF9F9FB';
-                row.eachCell((cell) => {
-                    if (!cell.fill || !cell.fill.fgColor) {
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
-                    }
-                    cell.border = THIN_BORDER;
-                    if (!cell.font || !cell.font.bold) {
-                        cell.font = { name: 'Segoe UI', size: 10 };
-                    }
-                });
-            });
-        };
-
-        // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
-        const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
-            sheet.columns.forEach(column => {
-                let maxLength = 0;
-                column.eachCell({ includeEmpty: true }, cell => {
-                    // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
-                    if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
-                    let val = cell.value;
-                    if (val !== null && val !== undefined) {
-                        let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
-                        if (str.length > maxLength) maxLength = str.length;
-                    }
-                });
-                column.width = Math.max(maxLength + 5, 14);
-            });
-        };
-
-        // Cria uma aba de ranking simples: cabecalho + linhas, com formatos por coluna (1-based)
-        const addSheetTabela = (nome, cabecalho, linhas, formatos = {}) => {
-            const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] });
-            formatHeaderRow(ws.addRow(cabecalho));
-            linhas.forEach(valores => {
-                const row = ws.addRow(valores);
-                Object.entries(formatos).forEach(([col, fmt]) => { row.getCell(Number(col)).numFmt = fmt; });
-            });
-            applyZebraAndBorders(ws, 2);
-            autoFitColumns(ws);
-            return ws;
-        };
+        const { HEADER_BG, HEADER_FONT, TITLE_FONT, SUBTITLE_FONT, THIN_BORDER, formatHeaderRow, applyZebraAndBorders, autoFitColumns, addSheetTabela } = criarEstiloExcel(workbook);
 
         // 1. ABA RESUMO EXECUTIVO
         const wsResumo = workbook.addWorksheet('Resumo Executivo', { views: [{ showGridLines: true }] });
@@ -326,9 +333,9 @@ async function exportarExcelProfissional() {
 
         // 5b. ABA POR CATEGORIA
         addSheetTabela('Por Categoria',
-            ['Posição', 'Categoria', 'Qtd. Cupons', '% do Total'],
-            arrCats.map((c, idx) => [idx + 1, c.nome, c.q, totCupons > 0 ? c.q / totCupons : 0]),
-            { 3: '#,##0', 4: '0.0%' });
+            ['Posição', 'Cód. Categoria', 'Categoria', 'Qtd. Cupons', '% do Total'],
+            arrCats.map((c, idx) => [idx + 1, codigoCategoriaExcel(c.nome), c.nome, c.q, totCupons > 0 ? c.q / totCupons : 0]),
+            { 4: '#,##0', 5: '0.0%' });
 
         // 5c. ABAS DE PRODUTO E RECORRÊNCIA NO PERÍODO
         const totalDias = recorrencia.totalDias;
@@ -399,16 +406,16 @@ async function exportarExcelProfissional() {
             const linhasCat = [];
             porTabela.tabelas.forEach(tb => tb.categorias.forEach((c, idx) => linhasCat.push({
                 tabela: tb.nome,
-                valores: [tb.nome, idx + 1, c.nome, c.itens, tb.itens ? c.itens / tb.itens : 0, c.qtd, c.cupons, c.lojas,
+                valores: [tb.nome, idx + 1, codigoCategoriaExcel(c.nome), c.nome, c.itens, tb.itens ? c.itens / tb.itens : 0, c.qtd, c.cupons, c.lojas,
                     ...(temCliente ? [c.clientes] : []), c.classe]
             })));
             const cc = temCliente ? 1 : 0;
             addSheetBlocosTabela('Por Tabela - Categorias',
-                ['Tabela de desconto', 'Pos.', 'Categoria', 'Itens com Desconto', '% dos Itens da Tabela', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                ['Tabela de desconto', 'Pos.', 'Cód. Categoria', 'Categoria', 'Itens com Desconto', '% dos Itens da Tabela', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
                     ...(temCliente ? ['Qtd. Clientes'] : []), 'Classificação'],
                 linhasCat,
-                { 4: '#,##0', 5: '0.0%', 6: '#,##0', 7: '#,##0', 8: '#,##0', ...(temCliente ? { 9: '#,##0' } : {}) },
-                { [9 + cc]: corClasse });
+                { 5: '#,##0', 6: '0.0%', 7: '#,##0', 8: '#,##0', 9: '#,##0', ...(temCliente ? { 10: '#,##0' } : {}) },
+                { [10 + cc]: corClasse });
 
             // Produtos na ordem tabela -> categoria (mesma ordem da aba de categorias) -> itens
             const linhasProd = [];
@@ -419,28 +426,28 @@ async function exportarExcelProfissional() {
                         b.itens - a.itens || b.qtd - a.qtd || String(a.nome).localeCompare(String(b.nome)))
                     .forEach(p => linhasProd.push({
                         tabela: tb.nome,
-                        valores: [tb.nome, p.topCategoria, p.cod, p.nome, p.fabricante || '', p.itens, p.qtd, p.cupons, p.lojas,
+                        valores: [tb.nome, codigoCategoriaExcel(p.topCategoria), p.topCategoria, p.cod, p.nome, p.fabricante || '', p.itens, p.qtd, p.cupons, p.lojas,
                             ...(temCliente ? [p.clientes] : [])]
                     }));
             });
             addSheetBlocosTabela('Por Tabela - Produtos',
-                ['Tabela de desconto', 'Categoria', 'Cód. Interno', 'Produto', 'Fabricante', 'Itens com Desconto', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
+                ['Tabela de desconto', 'Cód. Categoria', 'Categoria', 'Cód. Interno', 'Produto', 'Fabricante', 'Itens com Desconto', 'Qtd. Vendida', 'Qtd. Cupons', 'Qtd. Lojas',
                     ...(temCliente ? ['Qtd. Clientes'] : [])],
                 linhasProd,
                 // Código como texto: evita notação científica no Excel
-                { 3: '@', 6: '#,##0', 7: '#,##0', 8: '#,##0', 9: '#,##0', ...(temCliente ? { 10: '#,##0' } : {}) });
+                { 4: '@', 7: '#,##0', 8: '#,##0', 9: '#,##0', 10: '#,##0', ...(temCliente ? { 11: '#,##0' } : {}) });
 
             // Matriz do Comparativo (períodos selecionados); planilha sem datas usa o total da Visão Geral
             const periodosExp = (typeof GLOBAL_SELECTED_WEEKS !== 'undefined' && GLOBAL_SELECTED_WEEKS.length) ? GLOBAL_SELECTED_WEEKS : Object.keys(GLOBAL_SEMANAS_MAP);
             const matriz = (periodosExp.length && processarComparativoMultiSemanas(GLOBAL_SEMANAS_MAP, periodosExp)?.matrizCatTabela) || matrizDaVisaoGeral(porTabela);
             const wsMatriz = addSheetTabela('Tabela x Categoria',
-                ['Categoria', ...matriz.tabelas, 'Total Itens', 'Nº Tabelas', `Em ${MATRIZ_MIN_TABELAS}+ tabelas`],
-                matriz.linhas.map(l => [l.cat, ...matriz.tabelas.map(tb => l.porTabela[tb] || 0), l.total, l.nTabelas, l.destaque ? 'SIM' : '']),
-                Object.fromEntries(Array.from({ length: matriz.tabelas.length + 2 }, (_, i) => [i + 2, '#,##0'])));
+                ['Cód. Categoria', 'Categoria', ...matriz.tabelas, 'Total Itens', 'Nº Tabelas', `Em ${MATRIZ_MIN_TABELAS}+ tabelas`],
+                matriz.linhas.map(l => [codigoCategoriaExcel(l.cat), l.cat, ...matriz.tabelas.map(tb => l.porTabela[tb] || 0), l.total, l.nTabelas, l.destaque ? 'SIM' : '']),
+                Object.fromEntries(Array.from({ length: matriz.tabelas.length + 2 }, (_, i) => [i + 3, '#,##0'])));
             // Categorias em 3+ tabelas em destaque, como na tela
             wsMatriz.eachRow((row, rowNum) => {
-                if (rowNum === 1 || row.getCell(matriz.tabelas.length + 4).value !== 'SIM') return;
-                [1, matriz.tabelas.length + 4].forEach(c => {
+                if (rowNum === 1 || row.getCell(matriz.tabelas.length + 5).value !== 'SIM') return;
+                [2, matriz.tabelas.length + 5].forEach(c => {
                     row.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFADBD8' } };
                     row.getCell(c).font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: 'FFC0392B' } };
                 });
@@ -546,7 +553,7 @@ async function exportarExcelProfissional() {
                         const valVariacao = v === null ? '—' : v === Infinity ? 'novo' : v / 100;
                         const cat = tb.catMaisCresceu;
                         row.values = [tb.tabela, ...sems.map(s => tb.porSemana[s] || 0), tb.total, valVariacao,
-                            cat ? `${cat.cat} (+${fmtN(cat.delta)}: ${fmtN(cat.de)} → ${fmtN(cat.para)})`
+                            cat ? `${rotuloCategoria(cat.cat)} (+${fmtN(cat.delta)}: ${fmtN(cat.de)} → ${fmtN(cat.para)})`
                                 : (comparavel ? 'nenhuma cresceu' : '—')];
                         for (let c = 2; c <= sems.length + 2; c++) row.getCell(c).numFmt = '#,##0';
                         const cVar = row.getCell(sems.length + 3);
