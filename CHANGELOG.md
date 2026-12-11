@@ -21,6 +21,10 @@ A versão exibida na aplicação fica em `js/version.js`.
     clientes, que não mudam a tabela.
   - Pendências: lojas da planilha fora do .txt das tabelas.
   - Tabela com uma loja só considera 3+ clientes.
+- Código da categoria (cadastro em `js/categorias.js`, ligado pelo nome)
+  em todo lugar com categoria: gráficos, resumo e detalhe das tabelas,
+  matriz Categoria x Tabela, comparativo, Excel completo e relatório de
+  alterações. Categorias sem código aparecem em Pendências.
 
 ## [1.6.0] - 2026-12-04
 
