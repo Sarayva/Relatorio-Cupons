@@ -611,7 +611,7 @@ function calcularDashboard(records) {
 
     drawBarChart('chartVend', top8Vend.map(v => semCodigo(v.nome)), top8Vend.map(v => v.q), '#378ADD');
 
-    drawBarChart('chartCat', top6Cats.map(c => c.nome.substring(0, 20)), top6Cats.map(c => c.q), '#0078d4');
+    drawBarChart('chartCat', top6Cats.map(c => rotuloCategoria(c.nome).substring(0, 26)), top6Cats.map(c => c.q), '#0078d4');
 
     drawBarChart('chartLinhas', arrLinha.map(l => l.nome), arrLinha.map(l => l.q), arrLinha.map(l => getCorLinha(l.nome)));
 
@@ -729,7 +729,7 @@ function renderTabelasDesconto(records) {
                 <td><strong>${fmtNumBR(t.itens)}</strong></td>
                 <td>${fmtNumBR(t.qtd)}</td>
                 <td>${fmtNumBR(t.itensPorLoja, 1)}</td>
-                <td>${t.categorias.slice(0, 3).map(c => `<div>${escapeHtml(c.nome)} <span class="rec-sub">(${fmtNumBR(c.itens)})</span> ${tagClasseCategoria(c.classe)}</div>`).join('') || '<span class="rec-sub">—</span>'}</td>
+                <td>${t.categorias.slice(0, 3).map(c => `<div>${htmlCategoria(c.nome)} <span class="rec-sub">(${fmtNumBR(c.itens)})</span> ${tagClasseCategoria(c.classe)}</div>`).join('') || '<span class="rec-sub">—</span>'}</td>
             </tr>
         `).join('');
         tbody.onclick = e => {

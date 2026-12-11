@@ -802,7 +802,7 @@ function renderComparativoDashboard(compMultiRes) {
 
     // Gráfico Categorias
     const top10Cat = compMultiRes.categorias.slice(0, 10);
-    const catLabels = top10Cat.map(c => c.cat.substring(0, 18));
+    const catLabels = top10Cat.map(c => rotuloCategoria(c.cat).substring(0, 24));
     const catValuesMap = {};
     semanas.forEach(s => {
         catValuesMap[s] = top10Cat.map(c => c.porSemana[s] || 0);
@@ -856,7 +856,7 @@ function renderComparativoTabelas(compMultiRes) {
                 <td><strong>${fmt(t.total)}</strong></td>
                 <td>${badgeVariacaoHtml(t.variacao)}</td>
                 <td>${t.catMaisCresceu
-                    ? `${escapeHtml(t.catMaisCresceu.cat)} <span class="rec-sub">(+${fmt(t.catMaisCresceu.delta)}: ${fmt(t.catMaisCresceu.de)} → ${fmt(t.catMaisCresceu.para)})</span>`
+                    ? `${htmlCategoria(t.catMaisCresceu.cat)} <span class="rec-sub">(+${fmt(t.catMaisCresceu.delta)}: ${fmt(t.catMaisCresceu.de)} → ${fmt(t.catMaisCresceu.para)})</span>`
                     : `<span class="rec-sub">${comparavel ? 'nenhuma cresceu' : 'selecione 2+ períodos'}</span>`}</td>
             </tr>
         `).join('') || `<tr><td colspan="${semanas.length + 4}" style="color: var(--text-muted);">Sem dados.</td></tr>`;
@@ -884,7 +884,7 @@ function renderComparativoTabelas(compMultiRes) {
         const maxCelula = Math.max(1, ...matriz.linhas.flatMap(l => Object.values(l.porTabela)));
         tbodyM.innerHTML = matriz.linhas.slice(0, MATRIZ_LIMITE_LINHAS).map((l, il) => `
             <tr class="${l.destaque ? 'matriz-destaque' : ''}">
-                <td><strong>${escapeHtml(l.cat)}</strong>${l.destaque ? ` <span class="tag-classe espalhado">${l.nTabelas} tabelas</span>` : ''}</td>
+                <td><strong>${htmlCategoria(l.cat)}</strong>${l.destaque ? ` <span class="tag-classe espalhado">${l.nTabelas} tabelas</span>` : ''}</td>
                 ${matriz.tabelas.map((t, it) => {
                     const n = l.porTabela[t] || 0;
                     // Fundo proporcional ao nº de itens (mapa de calor)
