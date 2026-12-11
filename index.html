@@ -919,6 +919,11 @@
             color: var(--text-main);
         }
 
+        .rec-header-acao {
+            margin-left: auto;
+            align-self: center;
+        }
+
         .rec-legenda {
             font-size: 0.85rem;
             color: var(--text-muted);
@@ -1244,15 +1249,6 @@
                     </svg>
                     Exportar Excel
                 </button>
-
-                <button id="btn-export-alteracoes" class="btn-action btn-secondary" disabled
-                    title="Excel só com o que mudar em cada tabela de desconto (precisa das tabelas importadas)">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                    </svg>
-                    Exportar Alterações
-                </button>
             </div>
         </header>
 
@@ -1402,6 +1398,14 @@
                 <div class="rec-header">
                     <h2>🏷️ Recorrência por Tabela de Desconto</h2>
                     <span id="tabelas-legenda" class="rec-legenda"></span>
+                    <button id="btn-export-alteracoes" class="btn-action btn-secondary rec-header-acao hidden"
+                        title="Excel só com o que mudar em cada tabela de desconto">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                        </svg>
+                        Exportar Alterações
+                    </button>
                 </div>
                 <div id="tabelas-vazio" class="chart-card tabelas-vazio">
                     <span>Importe as tabelas de desconto para ver esta análise.</span>

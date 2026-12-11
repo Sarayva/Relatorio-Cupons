@@ -9,8 +9,9 @@ A versão exibida na aplicação fica em `js/version.js`.
 ## [1.7.0] - 2026-12-11
 
 ### Adicionado
-- Botão "Exportar Alterações": Excel só com o que mudar em cada tabela
-  de desconto, a partir da regra Espalhado (2+ lojas e 3+ clientes).
+- Botão "Exportar Alterações", na seção "Recorrência por Tabela de
+  Desconto": Excel só com o que mudar em cada tabela de desconto, a
+  partir da regra Espalhado (2+ lojas e 3+ clientes).
   - Alterações: tabela, nível (categoria inteira ou produto), lojas onde
     apareceu, cobertura na tabela, prioridade (alta, média, baixa) e,
     com vários períodos, se a alteração é persistente ou nova.

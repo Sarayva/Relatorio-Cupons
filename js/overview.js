@@ -696,6 +696,8 @@ function renderTabelasDesconto(records) {
 
     if (secao) secao.classList.toggle('hidden', !res);
     if (vazio) vazio.classList.toggle('hidden', !!res);
+    // Relatório de alterações só existe com as tabelas carregadas
+    document.getElementById('btn-export-alteracoes')?.classList.toggle('hidden', !res);
 
     if (!res) {
         if (legenda) legenda.innerText = '';
