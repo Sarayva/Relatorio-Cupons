@@ -158,6 +158,11 @@ function initFileInputs() {
     if (btnExport) {
         btnExport.addEventListener('click', exportarExcelProfissional);
     }
+
+    const btnAlteracoes = document.getElementById('btn-export-alteracoes');
+    if (btnAlteracoes) {
+        btnAlteracoes.addEventListener('click', exportarAlteracoes);
+    }
 }
 
 function initDragAndDrop() {
@@ -339,6 +344,7 @@ async function processFile(file) {
         document.getElementById('dash-header').classList.remove('hidden');
         document.getElementById('dashboard').classList.remove('hidden');
         document.getElementById('btn-export').disabled = false;
+        document.getElementById('btn-export-alteracoes').disabled = false;
 
         // Calcular Visão Geral
         calcularDashboard(GLOBAL_RECORDS);
@@ -484,6 +490,7 @@ async function processDualFiles(fileA, fileB) {
         document.getElementById('dash-header').classList.remove('hidden');
         document.getElementById('dashboard').classList.remove('hidden');
         document.getElementById('btn-export').disabled = false;
+        document.getElementById('btn-export-alteracoes').disabled = false;
 
         // Calcular Visão Geral Consolidada
         calcularDashboard(GLOBAL_RECORDS);
