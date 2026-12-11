@@ -236,6 +236,7 @@ function calcularAlteracoes(records, periodos = []) {
         variasTabelas,
         pontuais,
         pendencias: listarLojasSemTabela(records),
+        categoriasSemCodigo: categoriasSemCodigo(records),
         temCliente: res.temCliente,
         periodos: periodos.map(p => p.nome),
         comPeriodos
@@ -396,6 +397,7 @@ async function exportarAlteracoes() {
             [`Em ${ALT_MIN_TABELAS}+ tabelas (preço base)`, res.variasTabelas.length],
             ['Casos pontuais (não mudam a tabela)', res.pontuais.length],
             ['Lojas fora do .txt das tabelas', res.pendencias.length],
+            ['Categorias sem código no cadastro', res.categoriasSemCodigo.length],
             [],
             ['Critério', `Alteração = desconto em 2+ lojas da tabela e para ${ALT_MIN_CLIENTES}+ clientes${res.temCliente ? '' : ' (planilha sem cliente: só lojas)'}. Tabela de 1 loja: ${ALT_MIN_CLIENTES}+ clientes.`],
             ['Nível', `Categoria quando ${ALT_MIN_PRODUTOS_CATEGORIA}+ produtos dela (ou nenhum isolado) estão espalhados; senão, os produtos.`],
@@ -417,67 +419,70 @@ async function exportarAlteracoes() {
         wsResumo.getColumn(2).width = 100;
 
         // ALTERAÇÕES
-        const cabAlt = ['Tabela de desconto', 'Prioridade', 'Nível', 'Ação', 'Categoria', 'Produto', 'Cód. Interno', 'Fabricante',
+        const cabAlt = ['Tabela de desconto', 'Prioridade', 'Nível', 'Ação', 'Cód. Categoria', 'Categoria', 'Produto', 'Cód. Interno', 'Fabricante',
             'Lojas onde apareceu', 'Lojas com Desconto', 'Lojas na Tabela', 'Cobertura', ...(res.temCliente ? ['Clientes'] : []),
             'Dias', 'Itens com Desconto', 'Qtd. Vendida', ...cabPer];
         const cc = res.temCliente ? 1 : 0;
         addAba('Alterações', cabAlt,
             res.alteracoes.map(a => ({
                 grupo: a.tabela,
-                valores: [a.tabela, a.prioridade, a.nivel, acao(a), a.categoria, produtoTexto(a), a.cod, a.fabricante,
+                valores: [a.tabela, a.prioridade, a.nivel, acao(a), codigoCategoriaExcel(a.categoria), a.categoria, produtoTexto(a), a.cod, a.fabricante,
                     a.lojasTexto, a.lojas.length, a.lojasTabela, a.cobertura, ...(res.temCliente ? [a.clientes] : []),
                     a.dias, a.itens, a.qtd, ...colsPer(a)]
             })), {
-                formatos: { 7: '@', 10: '#,##0', 11: '#,##0', 12: '0%', [13 + cc]: '#,##0', [14 + cc]: '#,##0', [15 + cc]: '#,##0', ...(cc ? { 13: '#,##0' } : {}) },
-                colunasCor: { 2: corPrioridade, [16 + cc]: corSituacao },
-                colunasTexto: [6, 9],
+                formatos: { 8: '@', 11: '#,##0', 12: '#,##0', 13: '0%', [14 + cc]: '#,##0', [15 + cc]: '#,##0', [16 + cc]: '#,##0', ...(cc ? { 14: '#,##0' } : {}) },
+                colunasCor: { 2: corPrioridade, [17 + cc]: corSituacao },
+                colunasTexto: [7, 10],
                 vazio: 'Nenhuma alteração: nenhuma categoria ou produto com desconto espalhado no período.'
             });
 
         // POR LOJA
         addAba('Por Loja',
-            ['Loja', 'Tabela de desconto', 'Prioridade', 'Nível', 'Categoria', 'Produto', 'Cód. Interno', 'Itens nesta Loja',
+            ['Loja', 'Tabela de desconto', 'Prioridade', 'Nível', 'Cód. Categoria', 'Categoria', 'Produto', 'Cód. Interno', 'Itens nesta Loja',
                 'Qtd. nesta Loja', ...(res.temCliente ? ['Clientes nesta Loja'] : []), ...(comPer ? ['Situação nos Períodos'] : [])],
             res.porLoja.map(l => ({
                 grupo: l.loja,
-                valores: [l.loja, l.tabela, l.prioridade, l.nivel, l.categoria, l.nivel === 'Categoria' ? '(categoria inteira)' : l.produto,
+                valores: [l.loja, l.tabela, l.prioridade, l.nivel, codigoCategoriaExcel(l.categoria), l.categoria,
+                    l.nivel === 'Categoria' ? '(categoria inteira)' : l.produto,
                     l.cod, l.itens, l.qtd, ...(res.temCliente ? [l.clientes] : []), ...(comPer ? [l.situacao] : [])]
             })), {
-                formatos: { 7: '@', 8: '#,##0', 9: '#,##0', ...(cc ? { 10: '#,##0' } : {}) },
-                colunasCor: { 3: corPrioridade, [10 + cc]: corSituacao },
+                formatos: { 8: '@', 9: '#,##0', 10: '#,##0', ...(cc ? { 11: '#,##0' } : {}) },
+                colunasCor: { 3: corPrioridade, [11 + cc]: corSituacao },
                 vazio: 'Nenhuma alteração no período.'
             });
 
         // VÁRIAS TABELAS
         addAba('Várias Tabelas',
-            ['Nível', 'Categoria', 'Produto', 'Cód. Interno', 'Nº Tabelas', 'Tabelas', 'Lojas', 'Itens com Desconto'],
+            ['Nível', 'Cód. Categoria', 'Categoria', 'Produto', 'Cód. Interno', 'Nº Tabelas', 'Tabelas', 'Lojas', 'Itens com Desconto'],
             res.variasTabelas.map(v => ({
                 grupo: v.nivel,
-                valores: [v.nivel, v.categoria, v.nivel === 'Categoria' ? '(categoria inteira)' : v.produto, v.cod, v.nTabelas, v.tabelasTexto, v.nLojas, v.itens]
+                valores: [v.nivel, codigoCategoriaExcel(v.categoria), v.categoria, v.nivel === 'Categoria' ? '(categoria inteira)' : v.produto,
+                    v.cod, v.nTabelas, v.tabelasTexto, v.nLojas, v.itens]
             })), {
-                formatos: { 4: '@', 5: '#,##0', 7: '#,##0', 8: '#,##0' },
-                colunasTexto: [6],
+                formatos: { 5: '@', 6: '#,##0', 8: '#,##0', 9: '#,##0' },
+                colunasTexto: [7],
                 vazio: `Nenhuma categoria ou produto com alteração em ${ALT_MIN_TABELAS}+ tabelas: os problemas são de cada tabela, não do preço base.`
             });
 
         // CASOS PONTUAIS
         addAba('Casos Pontuais',
-            ['Tabela de desconto', 'Categoria', 'Produto', 'Cód. Interno', 'Fabricante', 'Lojas', 'Nº Lojas',
+            ['Tabela de desconto', 'Cód. Categoria', 'Categoria', 'Produto', 'Cód. Interno', 'Fabricante', 'Lojas', 'Nº Lojas',
                 ...(res.temCliente ? ['Clientes', 'Nº Clientes'] : []), 'Dias', 'Itens com Desconto', 'Qtd. Vendida'],
             res.pontuais.map(p => ({
                 grupo: p.tabela,
-                valores: [p.tabela, p.categoria, p.produto, p.cod, p.fabricante, p.lojasTexto, p.nLojas,
+                valores: [p.tabela, codigoCategoriaExcel(p.categoria), p.categoria, p.produto, p.cod, p.fabricante, p.lojasTexto, p.nLojas,
                     ...(res.temCliente ? [p.clientesTexto, p.nClientes] : []), p.dias, p.itens, p.qtd]
             })), {
-                formatos: { 4: '@', 7: '#,##0', ...(res.temCliente ? { 9: '#,##0', 10: '#,##0', 11: '#,##0', 12: '#,##0' } : { 8: '#,##0', 9: '#,##0', 10: '#,##0' }) },
-                colunasTexto: res.temCliente ? [6, 8] : [6],
+                formatos: { 5: '@', 8: '#,##0', ...(res.temCliente ? { 10: '#,##0', 11: '#,##0', 12: '#,##0', 13: '#,##0' } : { 9: '#,##0', 10: '#,##0', 11: '#,##0' }) },
+                colunasTexto: res.temCliente ? [7, 9] : [7],
                 vazio: 'Nenhum caso pontual no período.'
             });
 
-        // PENDÊNCIAS
-        addAba('Pendências', ['Loja', 'Pendência'],
-            res.pendencias.map(nome => ({ grupo: nome, valores: [nome, 'Loja com desconto na planilha, mas fora do .txt das tabelas'] })),
-            { vazio: 'Nenhuma pendência: todas as lojas da planilha estão no .txt das tabelas.' });
+        // PENDÊNCIAS: lojas fora do .txt e categorias fora do cadastro de códigos
+        addAba('Pendências', ['Tipo', 'Loja / Categoria', 'Pendência'], [
+            ...res.pendencias.map(nome => ({ grupo: 'Loja', valores: ['Loja', nome, 'Loja com desconto na planilha, mas fora do .txt das tabelas'] })),
+            ...res.categoriasSemCodigo.map(nome => ({ grupo: 'Categoria', valores: ['Categoria', nome, 'Categoria sem código no cadastro (js/categorias.js)'] }))
+        ], { vazio: 'Nenhuma pendência: todas as lojas estão no .txt das tabelas e todas as categorias têm código.' });
 
         const buffer = await workbook.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
