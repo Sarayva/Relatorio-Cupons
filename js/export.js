@@ -49,6 +49,84 @@ function matrizDaVisaoGeral(porTabela) {
     return { tabelas, linhas };
 }
 
+// Estilo comum dos relatórios Excel: cabeçalho vermelho, zebra, bordas e largura automática
+function criarEstiloExcel(workbook) {
+    const HEADER_BG = 'FFC0392B';
+    const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+    const TITLE_FONT = { name: 'Segoe UI', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
+    const SUBTITLE_FONT = { name: 'Segoe UI', size: 10, italic: true, color: { argb: 'FF566573' } };
+    const THIN_BORDER = {
+        top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+        right: { style: 'thin', color: { argb: 'FFE5E7EB' } }
+    };
+
+    const formatHeaderRow = (row, height = 28) => {
+        row.height = height;
+        row.eachCell((cell) => {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
+            cell.font = HEADER_FONT;
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = {
+                top: { style: 'thin', color: { argb: 'FFA6ACAF' } },
+                left: { style: 'thin', color: { argb: 'FFA6ACAF' } },
+                bottom: { style: 'medium', color: { argb: 'FF922B21' } },
+                right: { style: 'thin', color: { argb: 'FFA6ACAF' } }
+            };
+        });
+    };
+
+    const applyZebraAndBorders = (sheet, startRow = 2) => {
+        sheet.eachRow((row, rowNum) => {
+            if (rowNum < startRow) return;
+            const isEven = rowNum % 2 === 0;
+            const bgColor = isEven ? 'FFFFFFFF' : 'FFF9F9FB';
+            row.eachCell((cell) => {
+                if (!cell.fill || !cell.fill.fgColor) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
+                }
+                cell.border = THIN_BORDER;
+                if (!cell.font || !cell.font.bold) {
+                    cell.font = { name: 'Segoe UI', size: 10 };
+                }
+            });
+        });
+    };
+
+    // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
+    const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
+        sheet.columns.forEach(column => {
+            let maxLength = 0;
+            column.eachCell({ includeEmpty: true }, cell => {
+                // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
+                if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
+                let val = cell.value;
+                if (val !== null && val !== undefined) {
+                    let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
+                    if (str.length > maxLength) maxLength = str.length;
+                }
+            });
+            column.width = Math.max(maxLength + 5, 14);
+        });
+    };
+
+    // Cria uma aba de ranking simples: cabecalho + linhas, com formatos por coluna (1-based)
+    const addSheetTabela = (nome, cabecalho, linhas, formatos = {}) => {
+        const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] });
+        formatHeaderRow(ws.addRow(cabecalho));
+        linhas.forEach(valores => {
+            const row = ws.addRow(valores);
+            Object.entries(formatos).forEach(([col, fmt]) => { row.getCell(Number(col)).numFmt = fmt; });
+        });
+        applyZebraAndBorders(ws, 2);
+        autoFitColumns(ws);
+        return ws;
+    };
+
+    return { HEADER_BG, HEADER_FONT, TITLE_FONT, SUBTITLE_FONT, THIN_BORDER, formatHeaderRow, applyZebraAndBorders, autoFitColumns, addSheetTabela };
+}
+
 async function exportarExcelProfissional() {
     if (!GLOBAL_RECORDS.length) return;
 
@@ -75,78 +153,7 @@ async function exportarExcelProfissional() {
         const colTabelas = lojas => comTabela ? [listarTabelasDasLojas(lojas)] : [];
         const t = comTabela ? 1 : 0;
 
-        const HEADER_BG = 'FFC0392B';
-        const HEADER_FONT = { name: 'Segoe UI', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-        const TITLE_FONT = { name: 'Segoe UI', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
-        const SUBTITLE_FONT = { name: 'Segoe UI', size: 10, italic: true, color: { argb: 'FF566573' } };
-        const THIN_BORDER = {
-            top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
-            right: { style: 'thin', color: { argb: 'FFE5E7EB' } }
-        };
-
-        const formatHeaderRow = (row, height = 28) => {
-            row.height = height;
-            row.eachCell((cell) => {
-                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_BG } };
-                cell.font = HEADER_FONT;
-                cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-                cell.border = {
-                    top: { style: 'thin', color: { argb: 'FFA6ACAF' } },
-                    left: { style: 'thin', color: { argb: 'FFA6ACAF' } },
-                    bottom: { style: 'medium', color: { argb: 'FF922B21' } },
-                    right: { style: 'thin', color: { argb: 'FFA6ACAF' } }
-                };
-            });
-        };
-
-        const applyZebraAndBorders = (sheet, startRow = 2) => {
-            sheet.eachRow((row, rowNum) => {
-                if (rowNum < startRow) return;
-                const isEven = rowNum % 2 === 0;
-                const bgColor = isEven ? 'FFFFFFFF' : 'FFF9F9FB';
-                row.eachCell((cell) => {
-                    if (!cell.fill || !cell.fill.fgColor) {
-                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgColor } };
-                    }
-                    cell.border = THIN_BORDER;
-                    if (!cell.font || !cell.font.bold) {
-                        cell.font = { name: 'Segoe UI', size: 10 };
-                    }
-                });
-            });
-        };
-
-        // ignorarLinhas: linhas de título de seção, que podem ocupar as células vazias ao lado
-        const autoFitColumns = (sheet, ignorarLinhas = new Set()) => {
-            sheet.columns.forEach(column => {
-                let maxLength = 0;
-                column.eachCell({ includeEmpty: true }, cell => {
-                    // Títulos mesclados ocupam várias colunas: não devem alargar só a primeira
-                    if (cell.isMerged || ignorarLinhas.has(Number(cell.row))) return;
-                    let val = cell.value;
-                    if (val !== null && val !== undefined) {
-                        let str = typeof val === 'object' ? (val.result || JSON.stringify(val)) : String(val);
-                        if (str.length > maxLength) maxLength = str.length;
-                    }
-                });
-                column.width = Math.max(maxLength + 5, 14);
-            });
-        };
-
-        // Cria uma aba de ranking simples: cabecalho + linhas, com formatos por coluna (1-based)
-        const addSheetTabela = (nome, cabecalho, linhas, formatos = {}) => {
-            const ws = workbook.addWorksheet(nome, { views: [{ state: 'frozen', ySplit: 1 }] });
-            formatHeaderRow(ws.addRow(cabecalho));
-            linhas.forEach(valores => {
-                const row = ws.addRow(valores);
-                Object.entries(formatos).forEach(([col, fmt]) => { row.getCell(Number(col)).numFmt = fmt; });
-            });
-            applyZebraAndBorders(ws, 2);
-            autoFitColumns(ws);
-            return ws;
-        };
+        const { HEADER_BG, HEADER_FONT, TITLE_FONT, SUBTITLE_FONT, THIN_BORDER, formatHeaderRow, applyZebraAndBorders, autoFitColumns, addSheetTabela } = criarEstiloExcel(workbook);
 
         // 1. ABA RESUMO EXECUTIVO
         const wsResumo = workbook.addWorksheet('Resumo Executivo', { views: [{ showGridLines: true }] });
