@@ -15,3 +15,6 @@ ENV/
 Thumbs.db
 551955
 tmp/
+
+# Mapeamento loja -> tabela de desconto (dado interno da rede)
+tabelas-desconto.txt
