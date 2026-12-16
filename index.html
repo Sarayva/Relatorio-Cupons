@@ -74,21 +74,6 @@
             --color-red: #ef4444;
         }
 
-        body.light-theme .summary-item {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-left: 3px solid var(--accent);
-        }
-
-        body.light-theme .summary-exec-box {
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-        }
-
-        body.light-theme .summary-exec-title {
-            color: #dc2626;
-        }
-
         * {
             margin: 0;
             padding: 0;
@@ -504,15 +489,6 @@
             color: var(--text-main);
         }
 
-        .summary-badge {
-            background: var(--accent-bg);
-            color: #fff;
-            font-size: 0.72rem;
-            font-weight: 600;
-            padding: 0.2rem 0.5rem;
-            border-radius: 4px;
-            text-transform: uppercase;
-        }
 
         .btn-copy-summary {
             background: var(--card-bg);
@@ -534,125 +510,246 @@
             background: var(--border);
         }
 
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-            gap: 1rem;
-            margin-bottom: 1rem;
-        }
-
-        .summary-item {
-            background: var(--header-bg);
-            padding: 1rem;
-            border-radius: 6px;
-            border-left: 3px solid var(--accent);
-        }
-
-        .summary-item-header {
-            font-size: 0.82rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            color: var(--text-muted);
-            margin-bottom: 0.3rem;
-        }
-
-        .summary-item-text {
-            font-size: 0.92rem;
-            color: var(--text-main);
-            line-height: 1.4;
-        }
-
-        .summary-item-highlight {
-            color: var(--color-red);
-            font-weight: 700;
-        }
-
-        .summary-exec-box {
-            background: rgba(192, 57, 43, 0.08);
-            border: 1px solid rgba(192, 57, 43, 0.25);
-            border-radius: 6px;
-            padding: 1rem 1.25rem;
-            margin-top: 1rem;
-        }
-
-        .summary-period-bar {
+        /* --- RESUMO EXECUTIVO (js/overview.js: gerarResumoExecutivo) ---
+           Conclusão primeiro, evidência depois; só ganha cor o que pede ação. */
+        .resumo-meta {
             display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: rgba(0, 120, 212, 0.08);
-            border: 1px solid rgba(0, 120, 212, 0.2);
-            padding: 0.6rem 1rem;
-            border-radius: 6px;
-            margin-bottom: 1.25rem;
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: var(--text-main);
-        }
-
-        body.light-theme .summary-period-bar {
-            background: #eff6ff;
-            border-color: #bfdbfe;
-            color: #1e40af;
-        }
-
-        .summary-exec-title {
-            font-size: 0.9rem;
-            font-weight: 700;
-            color: var(--color-red);
-            margin-bottom: 0.3rem;
-        }
-
-        .summary-exec-desc {
-            font-size: 0.88rem;
-            color: var(--text-main);
-            line-height: 1.45;
-        }
-
-        .summary-exec-lista {
-            margin: 0;
-            padding-left: 1.2rem;
-        }
-
-        .summary-exec-lista li + li {
-            margin-top: 0.25rem;
-        }
-
-        /* Card das tabelas de desconto: linha inteira, com o link de ação à direita */
-        .summary-item-largo {
-            grid-column: 1 / -1;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
             flex-wrap: wrap;
+            align-items: center;
+            gap: 0.35rem 0.6rem;
+            font-size: 0.82rem;
+            color: var(--text-muted);
         }
 
-        .summary-item-largo .summary-item-header {
-            flex: 0 0 100%;
-            margin-bottom: 0;
+        .resumo-meta .sep {
+            opacity: 0.5;
         }
 
-        .summary-item-largo .summary-item-text {
-            flex: 1 1 400px;
+        .chip-aviso {
+            color: var(--color-yellow);
+            border: 1px solid currentColor;
+            border-radius: 999px;
+            padding: 0.05rem 0.6rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: help;
         }
 
-        .summary-item-acao {
-            font-size: 0.85rem;
+        body.light-theme .chip-aviso {
+            color: #b45309;
+        }
+
+        .resumo-manchete {
+            font-size: 1.4rem;
+            line-height: 1.35;
+            font-weight: 400;
+            color: var(--text-main);
+            margin: 0.5rem 0 1.75rem;
+        }
+
+        .resumo-manchete strong {
             font-weight: 700;
+        }
+
+        .resumo-corpo {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 3rem;
+        }
+
+        @media (max-width: 1000px) {
+            .resumo-corpo {
+                grid-template-columns: 1fr;
+                gap: 1.75rem;
+            }
+        }
+
+        .resumo-secao + .resumo-secao {
+            margin-top: 1.5rem;
+        }
+
+        .resumo-titulo {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 0.7rem;
+        }
+
+        .resumo-acoes {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+
+        .resumo-acoes li {
+            display: flex;
+            gap: 0.75rem;
+            align-items: baseline;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            color: var(--text-main);
+        }
+
+        .ponto {
+            flex: 0 0 0.6rem;
+            height: 0.6rem;
+            border-radius: 50%;
+            transform: translateY(-0.05rem);
+        }
+
+        .ponto-alta { background: var(--color-red); }
+        .ponto-media { background: var(--color-yellow); }
+        .ponto-ok { background: var(--color-green); }
+        .ponto-info { border: 2px solid var(--text-muted); }
+
+        .resumo-link {
+            background: none;
+            border: 0;
+            padding: 0;
+            font: inherit;
+            font-weight: 600;
             color: var(--accent);
-            text-decoration: none;
             cursor: pointer;
             white-space: nowrap;
         }
 
-        .summary-item-acao:hover {
+        .resumo-link:hover {
             text-decoration: underline;
         }
 
-        /* --- QUADROS DE ALERTA --- */
-        #alert-container {
-            margin-bottom: 1.5rem;
+        .resumo-barras {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
         }
 
+        .barra-linha {
+            display: grid;
+            /* nome · barra · número: colunas fixas para as barras ficarem alinhadas */
+            grid-template-columns: 9rem minmax(4rem, 1fr) 9.5rem;
+            align-items: center;
+            gap: 0.9rem;
+            width: 100%;
+            background: none;
+            border: 0;
+            border-radius: 6px;
+            padding: 0.3rem 0.4rem;
+            color: var(--text-main);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .barra-linha:hover {
+            background: var(--card-border);
+        }
+
+        .barra-nome {
+            font-size: 0.88rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .barra-trilho {
+            position: relative;
+            height: 0.5rem;
+            background: var(--card-border);
+            border-radius: 999px;
+        }
+
+        .barra-fill {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            border-radius: 999px;
+        }
+
+        .barra-fill.alta { background: var(--color-red); }
+        .barra-fill.media { background: var(--color-yellow); }
+        .barra-fill.neutra { background: var(--text-muted); opacity: 0.55; }
+
+        .barra-media {
+            position: absolute;
+            top: -0.3rem;
+            bottom: -0.3rem;
+            width: 2px;
+            margin-left: -1px;
+            background: var(--text-main);
+            opacity: 0.75;
+        }
+
+        .barras-lojas .barra-linha {
+            grid-template-columns: 9rem minmax(4rem, 1fr) 5rem;
+        }
+
+        .barra-num {
+            text-align: right;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .barra-num strong {
+            color: var(--text-main);
+        }
+
+        .resumo-nota {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            margin: 0.45rem 0 0 0.4rem;
+        }
+
+        .barra-media-legenda {
+            display: inline-block;
+            width: 2px;
+            height: 0.8rem;
+            background: var(--text-main);
+            opacity: 0.75;
+            vertical-align: middle;
+            margin-right: 0.3rem;
+        }
+
+        /* Números que só informam, embaixo das ações */
+        .resumo-fatos {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+            gap: 1rem 2rem;
+            margin-top: 1.75rem;
+            padding-top: 1.25rem;
+            border-top: 1px solid var(--border);
+        }
+
+        .fato {
+            font-size: 0.86rem;
+            line-height: 1.4;
+            color: var(--text-main);
+        }
+
+        .fato-rotulo {
+            display: block;
+            font-size: 0.74rem;
+            color: var(--text-muted);
+        }
+
+        .fato-ok::before {
+            content: '✓ ';
+            color: var(--color-green);
+            font-weight: 700;
+        }
+
+        .resumo-fatos .fato-ok::before {
+            content: none;
+        }
+
+        .resumo-fatos .fato-ok {
+            color: var(--color-green);
+        }
+
+        /* --- QUADROS DE ALERTA --- */
         .alert {
             background: rgba(192, 57, 43, 0.12);
             border: 1px solid rgba(192, 57, 43, 0.3);
@@ -667,18 +764,6 @@
             background: #fde8e8;
             border-color: #f8b4b4;
             color: #9b1c1c;
-        }
-
-        .alert-criterio {
-            opacity: 0.8;
-            font-size: 0.82rem;
-        }
-
-        .alert-lojas {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.25rem 1.5rem;
-            margin-top: 0.4rem;
         }
 
         /* --- ESTRUTURA DE GRÁFICOS --- */
@@ -1037,17 +1122,6 @@
             color: #854d0e;
         }
 
-        .tabelas-grid {
-            display: grid;
-            grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-            gap: 1.5rem;
-        }
-
-        @media (max-width: 1200px) {
-            .tabelas-grid {
-                grid-template-columns: minmax(0, 1fr);
-            }
-        }
 
         .tabelas-vazio {
             display: flex;
@@ -1131,28 +1205,193 @@
             box-shadow: inset 3px 0 0 #e74c3c;
         }
 
-        /* --- DETALHE AO CLICAR NUM GRÁFICO --- */
+        /* --- LISTA DAS TABELAS DE DESCONTO (js/overview.js: renderListaTabelas) --- */
+        .lt-topo {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+            margin-bottom: 0.75rem;
+        }
+
+        .lt-topo .chart-header {
+            margin-bottom: 0;
+        }
+
+        .seg-ordem {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 2px;
+        }
+
+        .seg-ordem button {
+            background: none;
+            border: 0;
+            border-radius: 999px;
+            padding: 0.3rem 0.9rem;
+            font: inherit;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .seg-ordem button.ativo {
+            background: var(--accent-bg);
+            color: #fff;
+        }
+
+        .lista-tabelas {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* nome · barra · itens · por loja · lojas · categorias · alterações */
+        .lt-linha {
+            display: grid;
+            grid-template-columns: 9rem minmax(8rem, 1.3fr) 4.5rem 4.5rem 5.5rem minmax(12rem, 1.4fr) 7rem;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.6rem 0.5rem;
+        }
+
+        .lt-cabecalho {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        .lt-item {
+            width: 100%;
+            background: none;
+            border: 0;
+            border-bottom: 1px solid var(--card-border);
+            color: var(--text-main);
+            font: inherit;
+            font-size: 0.9rem;
+            text-align: left;
+            cursor: pointer;
+            border-radius: 0;
+        }
+
+        .lt-item:hover {
+            background: var(--card-border);
+        }
+
+        .lt-nome {
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .lt-num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .lt-cats {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+            min-width: 0;
+        }
+
+        .lt-cat {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .lt-item .barra-trilho {
+            height: 0.6rem;
+        }
+
+        .barra-fill.sem {
+            background: var(--text-muted);
+            opacity: 0.3;
+        }
+
+        .lt-alt {
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .lt-alt.alta { color: var(--color-red); }
+        .lt-alt.media { color: var(--color-yellow); }
+        body.light-theme .lt-alt.media { color: #b45309; }
+
+        @media (max-width: 1100px) {
+            .lt-linha {
+                grid-template-columns: 7rem minmax(6rem, 1fr) 4rem 4rem 5rem 6rem;
+            }
+
+            .lt-cats {
+                display: none;
+            }
+        }
+
+        .grafico-so-excel {
+            display: none;
+        }
+
+        /* --- DETALHE: PAINEL LATERAL (js/drilldown.js) ---
+           Desliza da direita; a página continua visível e clicável atrás dele. */
         .drill-overlay {
             position: fixed;
             inset: 0;
             /* Acima da tela inicial (z-index 9999): o "ver" das tabelas abre a partir dela */
             z-index: 10000;
-            background: rgba(0, 0, 0, 0.6);
+            pointer-events: none;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem;
+            justify-content: flex-end;
+        }
+
+        :root {
+            --largura-painel: clamp(420px, 38vw, 760px);
         }
 
         .drill-box {
+            pointer-events: auto;
             background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            box-shadow: var(--shadow);
-            width: min(1100px, 100%);
-            max-height: 85vh;
+            border-left: 1px solid var(--border);
+            width: var(--largura-painel);
+            height: 100%;
             display: flex;
             flex-direction: column;
+            animation: painel-entra 0.2s ease-out;
+        }
+
+        /* Painel aberto: o relatório abre espaço à direita e se reorganiza ao lado dele */
+        body {
+            transition: background-color 0.25s ease, color 0.25s ease, padding-right 0.2s ease-out;
+        }
+
+        body.painel-aberto {
+            padding-right: var(--largura-painel);
+        }
+
+        @keyframes painel-entra {
+            from { transform: translateX(24px); opacity: 0; }
+            to { transform: none; opacity: 1; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .drill-box { animation: none; }
+            body { transition: none; }
+        }
+
+        /* Tela estreita: não cabe lado a lado, o painel ocupa a tela */
+        @media (max-width: 900px) {
+            :root { --largura-painel: 100vw; }
+            body.painel-aberto { padding-right: 0; }
         }
 
         .drill-head {
@@ -1188,7 +1427,8 @@
         }
 
         .drill-body {
-            overflow-y: auto;
+            flex: 1;
+            overflow: auto;
             padding: 0 1.25rem 1.25rem;
         }
 
@@ -1414,7 +1654,6 @@
                     <div class="summary-header">
                         <div class="summary-title-group">
                             <h2>📝 Resumo Executivo Gerencial</h2>
-                            <span class="summary-badge">Pontos Principais do Relatório</span>
                         </div>
                         <button id="btn-copy-summary" class="btn-copy-summary"
                             title="Copiar resumo formatado para área de transferência">
@@ -1425,8 +1664,6 @@
                         <p style="color: var(--text-muted); font-size: 0.9rem;">Importe uma planilha para visualizar o resumo executivo automático dos dados.</p>
                     </div>
                 </div>
-
-                <div id="alert-container"></div>
 
                 <div class="charts-grid">
                     <div class="chart-card">
@@ -1476,20 +1713,19 @@
                     <span>Importe as tabelas de desconto para ver esta análise.</span>
                     <label for="file-input-tabelas" class="btn-action btn-secondary">🏷️ Importar tabelas de desconto</label>
                 </div>
-                <div id="secao-tabelas" class="tabelas-grid hidden">
-                    <div class="chart-card">
-                        <div class="chart-header">Itens com desconto por tabela (nº de lojas · média de itens por loja)</div>
-                        <div class="canvas-wrapper"><canvas id="chartTabelas"></canvas></div>
-                    </div>
-                    <div class="chart-card">
-                        <div class="chart-header">Resumo por tabela <span class="rec-sub">· clique numa tabela para ver categorias, produtos e lojas</span></div>
-                        <div style="overflow-x: auto;">
-                            <table class="comp-table rec-table">
-                                <thead><tr><th>Tabela</th><th>Lojas</th><th>Cupons</th><th>Itens</th><th>Qtd</th><th>Itens/loja</th><th>Top 3 categorias</th></tr></thead>
-                                <tbody id="tbody-tabelas"></tbody>
-                            </table>
+                <div id="secao-tabelas" class="chart-card hidden">
+                    <div class="lt-topo">
+                        <div class="chart-header">Itens com desconto por tabela <span id="tabelas-complemento" class="rec-sub"></span>
+                            <span class="rec-sub">· clique numa tabela para ver categorias, produtos e lojas</span></div>
+                        <div class="seg-ordem" role="group" aria-label="Ordenar tabelas">
+                            <button type="button" data-ordem-tabelas="total" class="ativo">Total</button>
+                            <button type="button" data-ordem-tabelas="loja">Por loja</button>
                         </div>
                     </div>
+                    <div id="lista-tabelas" class="lista-tabelas"></div>
+                    <p id="tabelas-sem-desconto" class="resumo-nota"></p>
+                    <!-- Gráfico só para o Excel (aba "Gráficos"): escondido na tela -->
+                    <div class="grafico-so-excel" aria-hidden="true"><canvas id="chartTabelas"></canvas></div>
                 </div>
 
                 <!-- RECORRÊNCIA NO PERÍODO: quem/onde/o que se repete em dias diferentes -->

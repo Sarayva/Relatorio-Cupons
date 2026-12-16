@@ -578,7 +578,6 @@ function calcularDashboard(records) {
 
     const totCupons = gCupons.size || 1;
     const lojasPadrao = lojasForaDoPadrao(arrLojas, totCupons, gLojas.size);
-    renderAlertasLojas(lojasPadrao);
 
     const top8Lojas = arrLojas.slice(0, 8);
     const top8Vend = arrVend.slice(0, 8);
@@ -637,9 +636,9 @@ function calcularDashboard(records) {
     const kpisQtd = { temQtd, sumQtd, totalProdutos: gProdutos.size };
     const tiposDesconto = Array.from(gTiposDesc);
 
-    const porTabela = renderTabelasDesconto(records);
-    // Mesmo cálculo do "Exportar Alterações", para o card das tabelas e o parecer
-    const alteracoes = porTabela && typeof calcularAlteracoes === 'function' ? calcularAlteracoes(records) : null;
+    // Mesmo cálculo do "Exportar Alterações": cor da lista de tabelas, resumo e parecer
+    const alteracoes = temTabelasDesconto() && typeof calcularAlteracoes === 'function' ? calcularAlteracoes(records) : null;
+    const porTabela = renderTabelasDesconto(records, alteracoes);
 
     gerarResumoExecutivo({
         totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc,
@@ -676,9 +675,85 @@ function renderAvisoSemTabela() {
         : '';
 }
 
-// Seção "Recorrência por tabela de desconto": gráfico, tabela resumo e detalhe ao clicar.
+// Ordem da lista de tabelas: 'total' (itens) ou 'loja' (itens por loja)
+let ORDEM_TABELAS = 'total';
+let ULTIMO_RES_TABELAS = null;
+
+// Cor de uma tabela pela alteração sugerida: alta (vermelho), média (amarelo), sem alteração (neutra)
+function corAlteracaoTabela(nome, porTab) {
+    const alt = porTab[nome];
+    return alt ? (alt.alta ? 'alta' : 'media') : 'neutra';
+}
+
+const COR_BARRA_EXCEL = { alta: '#E24B4A', media: '#D4A017', neutra: '#888780' };
+
+// Lista com barra embutida: uma linha por tabela, largura toda, clique abre o painel de detalhe
+function renderListaTabelas() {
+    const el = document.getElementById('lista-tabelas');
+    const semDesconto = document.getElementById('tabelas-sem-desconto');
+    const info = ULTIMO_RES_TABELAS;
+    if (!el || !info) return;
+    const { res, porTab } = info;
+
+    const porLoja = ORDEM_TABELAS === 'loja';
+    const valor = t => porLoja ? t.itensPorLoja : t.itens;
+    const comDesconto = res.tabelas.filter(t => t.itens > 0)
+        .sort((a, b) => (a.nome === SEM_TABELA) - (b.nome === SEM_TABELA) || valor(b) - valor(a) || b.itens - a.itens);
+    const max = Math.max(...comDesconto.map(valor), 0);
+
+    document.querySelectorAll('[data-ordem-tabelas]').forEach(b => b.classList.toggle('ativo', b.dataset.ordemTabelas === ORDEM_TABELAS));
+
+    el.innerHTML = `
+        <div class="lt-linha lt-cabecalho">
+            <span>Tabela</span>
+            <span>${porLoja ? 'Itens por loja' : 'Itens com desconto'}</span>
+            <span class="lt-num">Itens</span>
+            <span class="lt-num">Por loja</span>
+            <span class="lt-num">Lojas</span>
+            <span class="lt-cats">Principais categorias</span>
+            <span class="lt-num">Alterações</span>
+        </div>
+        ${comDesconto.map(t => {
+            const alt = porTab[t.nome];
+            const cor = t.nome === SEM_TABELA ? 'sem' : corAlteracaoTabela(t.nome, porTab);
+            const pct = max ? Math.max(2, (valor(t) / max) * 100) : 0;
+            return `
+            <button type="button" class="lt-linha lt-item" data-tabela-lista="${escapeHtml(t.nome)}"
+                title="${escapeHtml(t.nome)}: clique para ver categorias, produtos e lojas">
+                <span class="lt-nome">${escapeHtml(nomeCurtoTabela(t.nome))}</span>
+                <span class="barra-trilho"><span class="barra-fill ${cor}" style="width:${pct.toFixed(1)}%"></span></span>
+                <span class="lt-num"><strong>${fmtNumBR(t.itens)}</strong></span>
+                <span class="lt-num">${fmtNumBR(t.itensPorLoja, 1)}</span>
+                <span class="lt-num">${fmtNumBR(t.lojasAtivas)} de ${fmtNumBR(t.lojasTabela)}</span>
+                <span class="lt-cats">${t.categorias.slice(0, 2).map(c =>
+                    `<span class="lt-cat">${escapeHtml(rotuloCategoria(c.nome))}${c.classe === 'Espalhado' ? ' <span class="tag-classe espalhado">Espalhado</span>' : ''}</span>`).join('')}</span>
+                <span class="lt-num">${alt ? `<span class="lt-alt ${cor}">${fmtNumBR(alt.total)}${alt.alta ? ` · ${fmtNumBR(alt.alta)} alta` : ''}</span>` : '<span class="rec-sub">—</span>'}</span>
+            </button>`;
+        }).join('')}`;
+
+    const zeradas = res.tabelas.filter(t => !t.itens && t.nome !== SEM_TABELA);
+    if (semDesconto) {
+        semDesconto.innerHTML = zeradas.length
+            ? `Sem desconto no período: ${zeradas.map(t => escapeHtml(nomeCurtoTabela(t.nome))).join(', ')}.`
+            : '';
+    }
+}
+
+function initListaTabelas() {
+    document.querySelectorAll('[data-ordem-tabelas]').forEach(b => b.addEventListener('click', () => {
+        ORDEM_TABELAS = b.dataset.ordemTabelas;
+        renderListaTabelas();
+    }));
+    document.getElementById('lista-tabelas')?.addEventListener('click', e => {
+        const linha = e.target.closest('[data-tabela-lista]');
+        if (linha) abrirDetalhe('chartTabelas', (DRILL_KEYS.chartTabelas || []).indexOf(linha.dataset.tabelaLista));
+    });
+}
+
+// Seção "Recorrência por tabela de desconto": lista com barras e detalhe ao clicar.
+// O gráfico continua sendo montado (escondido) porque o Excel usa ele na aba "Gráficos".
 // Sem .txt carregado, esconde a seção e mostra o convite para importar.
-function renderTabelasDesconto(records) {
+function renderTabelasDesconto(records, alteracoes = null) {
     renderAvisoSemTabela();
 
     const secao = document.getElementById('secao-tabelas');
@@ -698,43 +773,33 @@ function renderTabelasDesconto(records) {
             delete chartsObj.chartTabelas;
         }
         DRILL_KEYS.chartTabelas = [];
+        ULTIMO_RES_TABELAS = null;
         return null;
     }
 
     const lista = res.tabelas;
+    const porTab = alteracoesPorTabela(alteracoes);
     DRILL_KEYS.chartTabelas = lista.map(t => t.nome);
 
+    // Gráfico só para o Excel (fica escondido na tela): nomes curtos e a mesma cor da lista
     drawBarChart('chartTabelas',
-        lista.map(t => `${t.nome} (${t.lojasTabela} loja${t.lojasTabela === 1 ? '' : 's'})`),
+        lista.map(t => `${nomeCurtoTabela(t.nome)} (${t.lojasTabela} loja${t.lojasTabela === 1 ? '' : 's'})`),
         lista.map(t => t.itens),
-        lista.map(t => getCorTabela(t.nome)),
+        lista.map(t => COR_BARRA_EXCEL[corAlteracaoTabela(t.nome, porTab)]),
         true,
         { formatter: (v, ctx) => v > 0 ? `${fmtNumBR(v)} · ${fmtNumBR(lista[ctx.dataIndex].itensPorLoja, 1)}/loja` : '' });
 
-    const tbody = document.getElementById('tbody-tabelas');
-    if (tbody) {
-        tbody.innerHTML = lista.map((t, idx) => `
-            <tr class="linha-clicavel" data-idx="${idx}" title="Ver categorias, produtos e lojas da tabela">
-                <td><span class="dot-tabela" style="background:${getCorTabela(t.nome)}"></span><strong>${escapeHtml(t.nome)}</strong></td>
-                <td>${fmtNumBR(t.lojasTabela)}<div class="rec-sub">${fmtNumBR(t.lojasAtivas)} com desconto</div></td>
-                <td>${fmtNumBR(t.cupons)}</td>
-                <td><strong>${fmtNumBR(t.itens)}</strong></td>
-                <td>${fmtNumBR(t.qtd)}</td>
-                <td>${fmtNumBR(t.itensPorLoja, 1)}</td>
-                <td>${t.categorias.slice(0, 3).map(c => `<div>${htmlCategoria(c.nome)} <span class="rec-sub">(${fmtNumBR(c.itens)})</span> ${tagClasseCategoria(c.classe)}</div>`).join('') || '<span class="rec-sub">—</span>'}</td>
-            </tr>
-        `).join('');
-        tbody.onclick = e => {
-            const tr = e.target.closest('tr[data-idx]');
-            if (tr) abrirDetalhe('chartTabelas', Number(tr.dataset.idx));
-        };
-    }
+    ULTIMO_RES_TABELAS = { res, porTab };
+    const complemento = complementoComumTabelas();
+    const titulo = document.getElementById('tabelas-complemento');
+    if (titulo) titulo.textContent = complemento ? `· ${complemento.toLowerCase()}` : '';
+    renderListaTabelas();
 
     if (legenda) {
-        legenda.innerText = 'Itens = linhas com desconto; Qtd = unidades. Itens/loja usa todas as lojas da tabela. ' +
+        legenda.innerText = 'Itens = linhas com desconto. Por loja usa todas as lojas da tabela. ' +
             (res.temCliente
-                ? 'Espalhado = 2+ lojas e 3+ clientes (indica preço); Concentrado = 1 loja ou 1–2 clientes (caso de cliente/loja).'
-                : 'Sem coluna de cliente na planilha: Espalhado/Concentrado considera só o nº de lojas.');
+                ? 'Espalhado = 2+ lojas e 3+ clientes (indica preço). Cor = tem alteração sugerida.'
+                : 'Sem coluna de cliente: Espalhado considera só o nº de lojas. Cor = tem alteração sugerida.');
     }
 
     return res;
@@ -860,209 +925,276 @@ function lojasForaDoPadrao(arrLojas, totCupons, nLojas) {
     return { media, lojas };
 }
 
-function textoCriterioPadrao(media) {
-    return `${PADRAO_MIN_CUPONS_LOJA}+ cupons e ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média de ${fmtNumBR(media, 1)} cupons por loja`;
+// ------------------------------------------
+// RESUMO EXECUTIVO: conclusão primeiro, depois a evidência
+// ------------------------------------------
+// Layout: manchete com o que importa, "O que fazer" (ações por prioridade) ao lado
+// de "Onde está" (barras das lojas e das tabelas), e os números que estão normais
+// numa linha discreta no fim. Só ganha cor o que pede ação.
+
+// Texto simples do resumo para o "Copiar Resumo" (montado junto com o HTML)
+let RESUMO_TEXTO = '';
+
+// Loja com 3× a média ou mais é prioridade alta; entre 1,5× e 3×, atenção
+const PADRAO_MULTIPLO_ALTO = 3;
+const RESUMO_MAX_BARRAS = 6;
+
+function textoSemHtml(html) {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return div.textContent.replace(/\s+/g, ' ').trim();
 }
 
-// Um quadro só, com as lojas lado a lado
-function renderAlertasLojas({ media, lojas }) {
-    const alertDiv = document.getElementById('alert-container');
-    if (!alertDiv) return;
-    alertDiv.innerHTML = lojas.length ? `
-        <div class="alert">
-            <strong>⚠ ${lojas.length} loja(s) acima do padrão</strong>
-            <span class="alert-criterio">(${textoCriterioPadrao(media)})</span>
-            <div class="alert-lojas">
-                ${lojas.map(l => `<span><strong>${escapeHtml(l.nome)}</strong>: ${fmtNumBR(l.q)} cupons · ${fmtVezes(l.vezes)} a média · ${fmtNumBR(l.pct, 1)}% da rede</span>`).join('')}
-            </div>
-        </div>` : '';
+const plural = (n, um, varios) => `${fmtNumBR(n)} ${n === 1 ? um : varios}`;
+
+// Alterações sugeridas por tabela: { nome: { total, alta } }
+function alteracoesPorTabela(alteracoes) {
+    const porTab = {};
+    (alteracoes ? alteracoes.alteracoes : []).forEach(a => {
+        if (!porTab[a.tabela]) porTab[a.tabela] = { total: 0, alta: 0 };
+        porTab[a.tabela].total++;
+        if (a.prioridade === 'Alta') porTab[a.tabela].alta++;
+    });
+    return porTab;
 }
 
-// ------------------------------------------
-// CARD "TABELAS DE DESCONTO" DO RESUMO
-// ------------------------------------------
-function cardTabelasResumo(porTabela, alteracoes) {
-    if (!porTabela) {
-        return {
-            texto: 'Importe as tabelas de desconto para ver quais tabelas concentram descontos e o que pede alteração de preço.',
-            acao: '<label for="file-input-tabelas" class="summary-item-acao">🏷️ Importar tabelas de desconto</label>'
-        };
+// Ações do período, da mais urgente para a menos: { nivel: alta|media|info|ok, html }
+function montarAcoes({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons }) {
+    const acoes = [];
+    const nomes = (lista, max) => lista.slice(0, max).map(x => `<strong>${escapeHtml(semCodigo(x.nome))}</strong>`).join(', ') +
+        (lista.length > max ? ` e mais ${lista.length - max}` : '');
+
+    const lojas = lojasPadrao.lojas;
+    if (lojas.length) {
+        const min = Math.min(...lojas.map(l => l.vezes));
+        const max = Math.max(...lojas.map(l => l.vezes));
+        acoes.push({
+            nivel: max >= PADRAO_MULTIPLO_ALTO ? 'alta' : 'media',
+            html: `Verificar ${nomes(lojas, 3)}: ${lojas.length === 1 ? 'emitiu' : 'emitiram'} ` +
+                (lojas.length === 1 || min.toFixed(1) === max.toFixed(1) ? fmtVezes(max) : `de ${fmtVezes(min)} a ${fmtVezes(max)}`) +
+                ' a média de cupons por loja.'
+        });
     }
 
-    const comDesconto = porTabela.tabelas.filter(t => t.nome !== SEM_TABELA && t.itens > 0);
-    const top = comDesconto[0]; // já vem ordenado por itens
-    const partes = [];
-    partes.push(top
-        ? `<strong>${escapeHtml(top.nome)}</strong> teve mais itens com desconto: <strong>${fmtNumBR(top.itens)} itens</strong> em ${fmtNumBR(top.lojasAtivas)} de ${fmtNumBR(top.lojasTabela)} loja(s) (${fmtNumBR(top.itensPorLoja, 1)} por loja).`
-        : 'Nenhum desconto nas lojas com tabela neste período.');
-
-    const alts = alteracoes ? alteracoes.alteracoes : [];
-    if (alts.length) {
-        const alta = alts.filter(a => a.prioridade === 'Alta').length;
-        const nTabelas = new Set(alts.map(a => a.tabela)).size;
-        const varias = alteracoes.variasTabelas.length;
-        partes.push(`<span class="summary-item-highlight">${fmtNumBR(alts.length)} alteração(ões) sugerida(s)</span>` +
-            ` (${fmtNumBR(alta)} de prioridade alta) em ${fmtNumBR(nTabelas)} tabela(s)` +
-            (varias ? `; ${fmtNumBR(varias)} item(ns) pedem alteração em ${ALT_MIN_TABELAS}+ tabelas, sinal de preço base errado.` : '.'));
-    } else if (top) {
-        partes.push('Nenhuma alteração de tabela sugerida: os descontos do período são casos pontuais de cliente ou loja.');
-    }
-
-    const semTabela = alteracoes ? alteracoes.pendencias.length : 0;
-    if (semTabela) partes.push(`${fmtNumBR(semTabela)} loja(s) da planilha sem tabela.`);
-
-    return {
-        texto: partes.join(' '),
-        acao: alts.length ? '<a href="#" class="summary-item-acao" data-exportar-alteracoes>📋 Exportar Alterações</a>' : ''
-    };
-}
-
-// ------------------------------------------
-// PARECER GERENCIAL: montado com o que apareceu no período
-// ------------------------------------------
-function montarParecer({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons, totalDias, sumDesc, sumMargem, pctMedioDesc }) {
-    const itens = [];
-
-    if (lojasPadrao.lojas.length) {
-        itens.push(`Verificar primeiro as lojas <strong>${lojasPadrao.lojas.slice(0, 4).map(l => escapeHtml(semCodigo(l.nome))).join(', ')}</strong>` +
-            (lojasPadrao.lojas.length > 4 ? ` e mais ${lojasPadrao.lojas.length - 4}` : '') +
-            `: emitiram ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} ou mais a média de cupons por loja.`);
+    const porTab = Object.entries(alteracoesPorTabela(alteracoes)).sort((a, b) => b[1].alta - a[1].alta || b[1].total - a[1].total);
+    if (porTab.length) {
+        const [tabTop, top] = porTab[0];
+        const resto = porTab.slice(1).reduce((s, [, v]) => s + v.total, 0);
+        const alta = porTab.reduce((s, [, v]) => s + v.alta, 0);
+        acoes.push({
+            nivel: alta ? 'alta' : 'media',
+            html: `Revisar a tabela <strong>${escapeHtml(nomeCurtoTabela(tabTop))}</strong>: ${plural(top.total, 'alteração sugerida', 'alterações sugeridas')}` +
+                (top.alta ? `, ${fmtNumBR(top.alta)} de prioridade alta` : '') +
+                (resto ? `. Mais ${plural(resto, 'alteração', 'alterações')} em ${plural(porTab.length - 1, 'outra tabela', 'outras tabelas')}` : '') +
+                '. <button type="button" class="resumo-link" data-exportar-alteracoes>Exportar Alterações</button>'
+        });
+    } else if (!porTabela) {
+        acoes.push({
+            nivel: 'info',
+            html: 'Importar as tabelas de desconto para saber se algum desconto indica preço errado na tabela. ' +
+                '<label for="file-input-tabelas" class="resumo-link">Importar tabelas</label>'
+        });
     }
 
     if (vendAlerta.length) {
-        itens.push(`Alinhar com a supervisão os vendedores <strong>${vendAlerta.slice(0, 3).map(v => escapeHtml(semCodigo(v.nome))).join(', ')}</strong>` +
-            (vendAlerta.length > 3 ? ` e mais ${vendAlerta.length - 3}` : '') +
-            ` (acima de ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média de ${fmtNumBR(mediaVend, 1)} cupons por vendedor).`);
+        acoes.push({
+            nivel: 'media',
+            html: `Conversar com a supervisão sobre ${nomes(vendAlerta, 3)}: acima de ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média de ${fmtNumBR(mediaVend, 1)} cupons por vendedor.`
+        });
     }
 
-    if (alteracoes && alteracoes.alteracoes.length) {
-        const porTab = {};
-        alteracoes.alteracoes.forEach(a => { porTab[a.tabela] = (porTab[a.tabela] || 0) + 1; });
-        const [tabTop, nTop] = Object.entries(porTab).sort((a, b) => b[1] - a[1])[0];
-        itens.push(`Revisar as tabelas de desconto: <strong>${fmtNumBR(alteracoes.alteracoes.length)} alteração(ões)</strong> sugerida(s), ` +
-            `a maior parte em <strong>${escapeHtml(tabTop)}</strong> (${fmtNumBR(nTop)}). O detalhe está em "Exportar Alterações".`);
-    } else if (!porTabela) {
-        itens.push('Importar as tabelas de desconto para saber se algum desconto indica preço errado na tabela.');
+    const pctLinha = totCupons ? linhaTop.q / totCupons : 0;
+    if (pctLinha >= PARECER_LINHA_DOMINANTE) {
+        acoes.push({
+            nivel: 'info',
+            html: `A linha <strong>${escapeHtml(linhaTop.nome)}</strong> concentra ${fmtNumBR(pctLinha * 100, 0)}% dos cupons: vale revisar as diretrizes de desconto dela.`
+        });
     }
 
-    if (linhaTop.q / totCupons >= PARECER_LINHA_DOMINANTE) {
-        itens.push(`Revisar as diretrizes de desconto da linha <strong>${escapeHtml(linhaTop.nome)}</strong>, que concentra ${fmtNumBR((linhaTop.q / totCupons) * 100, 1)}% dos cupons.`);
+    const semTabela = alteracoes ? alteracoes.pendencias.length : 0;
+    if (semTabela) {
+        acoes.push({ nivel: 'info', html: `Cadastrar ${plural(semTabela, 'loja', 'lojas')} sem tabela de desconto no arquivo das tabelas.` });
     }
 
+    if (!acoes.length) acoes.push({ nivel: 'ok', html: 'Nada fora do padrão neste período.' });
+    return acoes;
+}
+
+function montarManchete({ totCupons, lojasPadrao, alteracoes }) {
+    const partes = [];
+    if (lojasPadrao.lojas.length) partes.push(`<strong>${plural(lojasPadrao.lojas.length, 'loja acima', 'lojas acima')} do padrão</strong>`);
+    const nAlt = alteracoes ? alteracoes.alteracoes.length : 0;
+    if (nAlt) partes.push(`<strong>${plural(nAlt, 'alteração de tabela sugerida', 'alterações de tabela sugeridas')}</strong>`);
+    const base = `${plural(totCupons, 'cupom', 'cupons')} com desconto no período`;
+    return partes.length ? `${base}, com ${partes.join(' e ')}.` : `${base}, sem nada fora do padrão.`;
+}
+
+// Uma linha de barra: nome clicável, trilho com o preenchimento e (opcional) o traço da média
+function linhaBarra({ nome, valor, max, marca, cor, num, atributo, titulo }) {
+    const pct = max ? Math.max(2, (valor / max) * 100) : 0;
+    return `
+        <button type="button" class="barra-linha" ${atributo} title="${escapeHtml(titulo)}">
+            <span class="barra-nome">${escapeHtml(nome)}</span>
+            <span class="barra-trilho">
+                <span class="barra-fill ${cor}" style="width:${pct.toFixed(1)}%"></span>
+                ${marca !== undefined ? `<span class="barra-media" style="left:${((marca / max) * 100).toFixed(1)}%"></span>` : ''}
+            </span>
+            <span class="barra-num">${num}</span>
+        </button>`;
+}
+
+function blocoLojas(lojasPadrao) {
+    const { media, lojas } = lojasPadrao;
+    if (!lojas.length) {
+        return `<p class="fato fato-ok">Nenhuma loja acima do padrão (média de ${fmtNumBR(media, 1)} cupons por loja).</p>`;
+    }
+    const lista = lojas.slice(0, RESUMO_MAX_BARRAS);
+    const max = Math.max(...lista.map(l => l.q), media);
+    return `
+        <div class="resumo-barras barras-lojas">
+            ${lista.map(l => linhaBarra({
+                nome: semCodigo(l.nome), valor: l.q, max, marca: media,
+                cor: l.vezes >= PADRAO_MULTIPLO_ALTO ? 'alta' : 'media',
+                num: `<strong>${fmtNumBR(l.q)}</strong> · ${fmtVezes(l.vezes)}`,
+                atributo: `data-loja="${escapeHtml(l.nome)}"`,
+                titulo: `${l.nome}: ${fmtNumBR(l.q)} cupons, ${fmtNumBR(l.pct, 1)}% da rede. Clique para ver os cupons.`
+            })).join('')}
+        </div>
+        <p class="resumo-nota">
+            <span class="barra-media-legenda"></span> média de ${fmtNumBR(media, 1)} cupons por loja ·
+            critério: ${PADRAO_MIN_CUPONS_LOJA}+ cupons e ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média` +
+            (lojas.length > lista.length ? ` · mais ${lojas.length - lista.length} no gráfico de lojas` : '') + `
+        </p>`;
+}
+
+function blocoTabelas(porTabela, alteracoes) {
+    if (!porTabela) {
+        return '<p class="fato">Sem tabelas de desconto carregadas.</p>';
+    }
+    const lista = porTabela.tabelas.filter(t => t.nome !== SEM_TABELA && t.itens > 0).slice(0, RESUMO_MAX_BARRAS);
+    if (!lista.length) return '<p class="fato fato-ok">Nenhum desconto nas lojas com tabela.</p>';
+    const porTab = alteracoesPorTabela(alteracoes);
+    const max = Math.max(...lista.map(t => t.itens));
+    return `
+        <div class="resumo-barras">
+            ${lista.map(t => {
+                const alt = porTab[t.nome];
+                return linhaBarra({
+                    // "PRIME (FIDELIDADE / LIMITE)" -> "PRIME"; o nome completo fica no title
+                    nome: nomeCurtoTabela(t.nome), valor: t.itens, max,
+                    cor: alt ? (alt.alta ? 'alta' : 'media') : 'neutra',
+                    num: `<strong>${fmtNumBR(t.itens)}</strong> itens` + (alt ? ` · ${plural(alt.total, 'alteração', 'alterações')}` : ''),
+                    atributo: `data-tabela="${escapeHtml(t.nome)}"`,
+                    titulo: `${t.nome}: ${fmtNumBR(t.itens)} itens em ${fmtNumBR(t.lojasAtivas)} de ${fmtNumBR(t.lojasTabela)} loja(s). Clique para ver o detalhe.`
+                });
+            }).join('')}
+        </div>
+        <p class="resumo-nota">Itens com desconto por tabela · cor = tem alteração sugerida</p>`;
+}
+
+// Números que só informam: uma linha discreta no fim
+function montarFatos({ totCupons, sumVendido, sumDesc, sumMargem, pctMedioDesc, kpisQtd, vendAlerta, linhaTop, diaCritico, prodTop, totalDias }) {
+    const fatos = [];
     if (APP_CONFIG.mostrarValores) {
-        itens.push(`Os descontos somaram <strong>${fmtBL.format(sumDesc)}</strong> (${pctMedioDesc}% em média), com margem líquida de <strong>${fmtBL.format(sumMargem)}</strong>.`);
+        fatos.push({ rotulo: 'Volume', valor: `${fmtBL.format(sumVendido)} vendidos, ${fmtBL.format(sumDesc)} de desconto (${pctMedioDesc}% em média)` });
+        fatos.push({ rotulo: 'Margem líquida', valor: fmtBL.format(sumMargem) });
+    } else {
+        fatos.push({
+            rotulo: 'Volume',
+            valor: plural(totCupons, 'cupom', 'cupons') +
+                (kpisQtd.temQtd ? `, ${plural(kpisQtd.sumQtd, 'item', 'itens')}` : '') +
+                (kpisQtd.totalProdutos ? ` de ${plural(kpisQtd.totalProdutos, 'produto', 'produtos')}` : '')
+        });
     }
-
-    if (!itens.length) itens.push('Nenhum ponto fora do padrão neste período.');
-
-    if (totCupons < AMOSTRA_MIN_CUPONS || totalDias < AMOSTRA_MIN_DIAS) {
-        itens.push(`<em>Base pequena (${fmtNumBR(totCupons)} cupons em ${fmtNumBR(totalDias)} dia(s)): use como indício e confirme antes de agir.</em>`);
-    }
-
-    return `<ul class="summary-exec-lista">${itens.map(t => `<li>${t}</li>`).join('')}</ul>`;
+    if (!vendAlerta.length) fatos.push({ rotulo: 'Vendedores', valor: '✓ dentro do padrão', ok: true });
+    if (linhaTop.q) fatos.push({ rotulo: 'Linha com mais cupons', valor: `${linhaTop.nome} · ${fmtNumBR((linhaTop.q / totCupons) * 100, 0)}%` });
+    if (diaCritico.v) fatos.push({ rotulo: 'Dia da semana com mais cupons', valor: `${diaCritico.n} · ${fmtNumBR(diaCritico.v, 1)} por dia em média` });
+    if (prodTop) fatos.push({ rotulo: 'Produto mais recorrente', valor: `${prodTop.nome} · ${plural(prodTop.cupons, 'cupom', 'cupons')} em ${prodTop.dias} de ${totalDias} dias` });
+    return fatos;
 }
 
 function gerarResumoExecutivo(dados) {
-    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto, kpisQtd, tiposDesconto, recorrencia, lojasPadrao, porTabela, alteracoes } = dados;
+    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrVend, arrLinha, diaData, gVend, periodoTexto, kpisQtd, tiposDesconto, recorrencia, lojasPadrao, porTabela, alteracoes } = dados;
 
     const mediaVend = totCupons / (gVend.size || 1);
     const vendAlerta = arrVend.filter(v => v.q > mediaVend * PADRAO_MULTIPLO_MEDIA);
-
-    const pctMédioDesc = countPct ? (sumPctDesc / countPct).toFixed(1) : 0;
+    const pctMedioDesc = countPct ? (sumPctDesc / countPct).toFixed(1) : 0;
     const linhaTop = arrLinha.length ? arrLinha[0] : { nome: 'N/A', q: 0 };
-
     let diaCritico = { n: 'N/A', v: 0 };
     diaData.forEach(d => { if (d.v > diaCritico.v) diaCritico = d; });
+    const totalDias = recorrencia.totalDias;
+    const basePequena = totCupons < AMOSTRA_MIN_CUPONS || totalDias < AMOSTRA_MIN_DIAS;
 
-    const textoVolume = APP_CONFIG.mostrarValores
-        ? `Foram emitidos <strong>${totCupons.toLocaleString('pt-BR')} cupons únicos</strong> na rede, gerando <strong>${fmtBL.format(sumVendido)}</strong> em vendas brutas com <strong>${fmtBL.format(sumDesc)}</strong> em descontos (${pctMédioDesc}% médio).`
-        : `Foram emitidos <strong>${totCupons.toLocaleString('pt-BR')} cupons únicos</strong> na rede` +
-          (kpisQtd.temQtd ? `, com <strong>${kpisQtd.sumQtd.toLocaleString('pt-BR')} itens</strong>` : '') +
-          (kpisQtd.totalProdutos ? ` de <strong>${kpisQtd.totalProdutos.toLocaleString('pt-BR')} produtos</strong> diferentes` : '') + '.';
+    const manchete = montarManchete({ totCupons, lojasPadrao, alteracoes });
+    const acoes = montarAcoes({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons });
+    const fatos = montarFatos({ totCupons, sumVendido, sumDesc, sumMargem, pctMedioDesc, kpisQtd, vendAlerta, linhaTop, diaCritico, prodTop: recorrencia.produtos[0], totalDias });
 
-    const prodTop = recorrencia.produtos[0];
-    const textoProduto = prodTop
-        ? `<strong>${escapeHtml(prodTop.nome)}</strong> saiu com desconto em <strong>${prodTop.cupons} cupom(ns)</strong>, em ${prodTop.dias} de ${recorrencia.totalDias} dia(s) e ${prodTop.lojas.length} loja(s).`
-        : 'Planilha sem coluna de produto.';
-
-    const blocoTipo = tiposDesconto.length
-        ? `<span style="margin-left: 1.5rem;">🏷️ <strong>Tipo de desconto:</strong> ${escapeHtml(tiposDesconto.join(', '))}</span>`
+    const meta = [
+        `📅 ${escapeHtml(periodoTexto || 'Período não especificado')}`,
+        tiposDesconto.length ? escapeHtml(tiposDesconto.join(', ')) : ''
+    ].filter(Boolean).join(' <span class="sep">·</span> ');
+    const avisoBase = basePequena
+        ? `<span class="chip-aviso" title="Menos de ${AMOSTRA_MIN_CUPONS} cupons ou ${AMOSTRA_MIN_DIAS} dias: use como indício e confirme antes de agir.">base pequena: ${plural(totCupons, 'cupom', 'cupons')} em ${plural(totalDias, 'dia', 'dias')}</span>`
         : '';
 
-    const parecer = montarParecer({
-        lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons,
-        totalDias: recorrencia.totalDias, sumDesc, sumMargem, pctMedioDesc: pctMédioDesc
-    });
-
-    const cardTabelas = cardTabelasResumo(porTabela, alteracoes);
-    const textoLojas = lojasPadrao.lojas.length
-        ? `<span class="summary-item-highlight">${lojasPadrao.lojas.map(l => escapeHtml(l.nome)).join(', ')}</span> acima do padrão (${textoCriterioPadrao(lojasPadrao.media)}).`
-        : `Nenhuma loja acima do padrão (${textoCriterioPadrao(lojasPadrao.media)}).`;
-
-    const html = `
-        <div class="summary-period-bar">
-            <span>📅</span> <span><strong>Período Analisado:</strong> ${periodoTexto || 'Não especificado'}</span>${blocoTipo}
-        </div>
-        <div class="summary-grid">
-            <div class="summary-item">
-                <div class="summary-item-header">📊 Volume Geral</div>
-                <div class="summary-item-text">
-                    ${textoVolume}
+    const content = document.getElementById('summary-content');
+    content.innerHTML = `
+        <div class="resumo-meta">${meta}${avisoBase}</div>
+        <p class="resumo-manchete">${manchete}</p>
+        <div class="resumo-corpo">
+            <section>
+                <h3 class="resumo-titulo">O que fazer</h3>
+                <ul class="resumo-acoes">
+                    ${acoes.map(a => `<li><span class="ponto ponto-${a.nivel}"></span><span>${a.html}</span></li>`).join('')}
+                </ul>
+                <div class="resumo-fatos">
+                    ${fatos.map(f => `<div class="fato${f.ok ? ' fato-ok' : ''}"><span class="fato-rotulo">${f.rotulo}</span>${escapeHtml(f.valor)}</div>`).join('')}
                 </div>
-            </div>
-            <div class="summary-item">
-                <div class="summary-item-header">🏢 Concentração por Loja</div>
-                <div class="summary-item-text">
-                    ${textoLojas}
+            </section>
+            <section>
+                <div class="resumo-secao">
+                    <h3 class="resumo-titulo">Lojas acima do padrão</h3>
+                    ${blocoLojas(lojasPadrao)}
                 </div>
-            </div>
-            <div class="summary-item">
-                <div class="summary-item-header">👨‍💼 Vendedores em Destaque</div>
-                <div class="summary-item-text">
-                    ${vendAlerta.length ? `Vendedores com concessão acima de 50% da média: <span class="summary-item-highlight">${vendAlerta.slice(0, 3).map(v => semCodigo(v.nome)).join(', ')}</span>.` : 'Emissão por vendedores mantida dentro dos padrões.'}
+                <div class="resumo-secao">
+                    <h3 class="resumo-titulo">Tabelas de desconto</h3>
+                    ${blocoTabelas(porTabela, alteracoes)}
                 </div>
-            </div>
-            <div class="summary-item">
-                <div class="summary-item-header">💊 Linha Mais Afetada</div>
-                <div class="summary-item-text">
-                    A linha de produto com maior volume de cupons foi <strong>${linhaTop.nome}</strong> com <strong>${linhaTop.q.toLocaleString('pt-BR')} cupons</strong> (${((linhaTop.q / totCupons) * 100).toFixed(1)}% do total).
-                </div>
-            </div>
-            <div class="summary-item">
-                <div class="summary-item-header">📅 Dia Crítico da Semana</div>
-                <div class="summary-item-text">
-                    O dia da semana com maior média de emissão foi <strong>${diaCritico.n}</strong> com média de <strong>${diaCritico.v.toFixed(1)} cupons/dia</strong>.
-                </div>
-            </div>
-            <div class="summary-item">
-                <div class="summary-item-header">💊 Produto Mais Recorrente</div>
-                <div class="summary-item-text">
-                    ${textoProduto}
-                </div>
-            </div>
-            <div class="summary-item summary-item-largo">
-                <div class="summary-item-header">🏷️ Tabelas de Desconto</div>
-                <div class="summary-item-text">
-                    ${cardTabelas.texto}
-                </div>
-                ${cardTabelas.acao}
-            </div>
-        </div>
-        <div class="summary-exec-box">
-            <div class="summary-exec-title">💡 Parecer Gerencial FarmaPaulo</div>
-            <div class="summary-exec-desc">
-                ${parecer}
-            </div>
+            </section>
         </div>
     `;
 
-    const content = document.getElementById('summary-content');
-    content.innerHTML = html;
-    // O link do card usa o mesmo botão da seção de tabelas
-    content.querySelector('[data-exportar-alteracoes]')?.addEventListener('click', e => {
-        e.preventDefault();
-        document.getElementById('btn-export-alteracoes')?.click();
-    });
+    // Lojas e tabelas abrem o mesmo detalhe dos gráficos; o link usa o botão da seção de tabelas
+    content.onclick = e => {
+        const loja = e.target.closest('[data-loja]');
+        const tabela = e.target.closest('[data-tabela]');
+        if (e.target.closest('[data-exportar-alteracoes]')) {
+            document.getElementById('btn-export-alteracoes')?.click();
+        } else if (loja) {
+            const chaves = DRILL_KEYS.chartLojas || (DRILL_KEYS.chartLojas = []);
+            if (!chaves.includes(loja.dataset.loja)) chaves.push(loja.dataset.loja);
+            abrirDetalhe('chartLojas', chaves.indexOf(loja.dataset.loja));
+        } else if (tabela) {
+            abrirDetalhe('chartTabelas', (DRILL_KEYS.chartTabelas || []).indexOf(tabela.dataset.tabela));
+        }
+    };
+
+    // Mesmo conteúdo em texto, para colar no WhatsApp ou no e-mail
+    const linhas = [
+        '📝 RESUMO EXECUTIVO - FARMAPAULO',
+        textoSemHtml(meta + (basePequena ? ` · base pequena (${plural(totCupons, 'cupom', 'cupons')} em ${plural(totalDias, 'dia', 'dias')})` : '')),
+        '',
+        textoSemHtml(manchete),
+        '',
+        'O que fazer:',
+        ...acoes.map(a => `- ${textoSemHtml(a.html.replace(/<(button|label)[^>]*>.*?<\/\1>/g, ''))}`)
+    ];
+    if (lojasPadrao.lojas.length) {
+        linhas.push('', `Lojas acima do padrão (média de ${fmtNumBR(lojasPadrao.media, 1)} cupons por loja):`,
+            ...lojasPadrao.lojas.map(l => `- ${semCodigo(l.nome)}: ${plural(l.q, 'cupom', 'cupons')} (${fmtVezes(l.vezes)} a média)`));
+    }
+    linhas.push('', ...fatos.map(f => `${f.rotulo}: ${f.valor}`));
+    RESUMO_TEXTO = linhas.join('\n');
 }
 
 function initCopySummary() {
@@ -1070,36 +1202,11 @@ function initCopySummary() {
     if (!btnCopy) return;
 
     btnCopy.addEventListener('click', async () => {
-        const container = document.getElementById('summary-content');
-        if (!container) return;
-
-        const periodElem = container.querySelector('.summary-period-bar');
-        const items = container.querySelectorAll('.summary-item');
-        const execTitle = container.querySelector('.summary-exec-title');
-        const execDesc = container.querySelector('.summary-exec-desc');
-
-        if (!items.length) {
+        // Texto montado em gerarResumoExecutivo, junto com a tela
+        const copyText = RESUMO_TEXTO;
+        if (!copyText) {
             alert('Nenhum resumo disponível para copiar. Importe uma planilha primeiro.');
             return;
-        }
-
-        let copyText = '📝 RESUMO EXECUTIVO GERENCIAL - FARMAPAULO\n';
-        if (periodElem) {
-            copyText += `${periodElem.innerText.trim()}\n`;
-        }
-        copyText += '\n';
-
-        items.forEach(item => {
-            const header = item.querySelector('.summary-item-header')?.innerText.trim() || '';
-            const text = item.querySelector('.summary-item-text')?.innerText.trim() || '';
-            if (header || text) {
-                copyText += `• ${header}\n  ${text}\n\n`;
-            }
-        });
-
-        if (execTitle && execDesc) {
-            const pontos = Array.from(execDesc.querySelectorAll('li')).map(li => `- ${li.innerText.trim()}`);
-            copyText += `${execTitle.innerText.trim()}\n${pontos.length ? pontos.join('\n') : execDesc.innerText.trim()}\n`;
         }
 
         try {
