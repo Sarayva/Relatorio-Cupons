@@ -6,6 +6,22 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.8.0] - 2026-12-16
+
+### Adicionado
+- Tabelas de desconto: o .txt aceita também o nome da tabela numa linha
+  e as lojas na linha de baixo, separadas por " - " (ex.: `PRIME
+  FIDELIDADE` / `03 - 04 - 06`). O formato `NOME; 3, 4, 6` continua
+  valendo.
+- Código da tabela entre parênteses no fim do nome, ex.: `PRIME
+  FIDELIDADE (2447)`: sai do nome e aparece na lista de tabelas
+  carregadas ("ver").
+
+### Alterado
+- Loja em mais de uma tabela não recusa mais o arquivo: as tabelas da
+  loja viram um grupo só, ex.: "PRIME (FIDELIDADE / LIMITE)", para a
+  loja não ser contada duas vezes.
+
 ## [1.7.0] - 2026-12-11
 
 ### Adicionado
