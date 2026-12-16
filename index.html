@@ -1107,6 +1107,16 @@
         #dropdown-ms-tabelas {
             left: auto;
             right: 0;
+            min-width: 220px;
+        }
+
+        #options-ms-tabelas .ms-option-label {
+            white-space: nowrap;
+        }
+
+        .filtro-complemento {
+            font-weight: 400;
+            color: var(--text-muted);
         }
 
         .alert.alert-warning {
@@ -1566,7 +1576,7 @@
             <div class="view-mode-filters">
             <!-- FILTRO POR TABELA DE DESCONTO: vale para todo o painel (js/app.js) -->
             <div id="filtro-tabelas" class="comparison-selectors hidden">
-                <span style="font-weight: 700;">Tabela de desconto:</span>
+                <span style="font-weight: 700;">Tabela de desconto <span id="filtro-tabelas-complemento" class="filtro-complemento"></span>:</span>
                 <div class="multi-select-container">
                     <button type="button" class="multi-select-btn" id="btn-ms-tabelas">
                         <span id="label-ms-tabelas">Todas as Tabelas</span>
