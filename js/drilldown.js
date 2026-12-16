@@ -1,7 +1,7 @@
 // ==========================================
 // MÓDULO JS: DETALHE AO CLICAR NOS GRÁFICOS
 // ==========================================
-// Clicar numa barra da Visão Geral abre uma janela com o que está por trás dela:
+// Clicar numa barra da Visão Geral abre um painel lateral com o que está por trás dela:
 //   Loja, Vendedor, Top Produtos -> lista de cupons
 //   Categoria, Linha, Dia da Semana -> lista de produtos
 
@@ -122,10 +122,12 @@ function renderDetalhe() {
     `).join('');
     document.getElementById('drill-body').scrollTop = tela.scroll || 0;
     document.getElementById('drill-modal').classList.remove('hidden');
+    document.body.classList.add('painel-aberto');
 }
 
 function fecharDetalhe() {
     document.getElementById('drill-modal').classList.add('hidden');
+    document.body.classList.remove('painel-aberto');
 }
 
 const fmtDataBR = d => d ? d.toLocaleDateString('pt-BR') : '—';
@@ -142,12 +144,14 @@ function montarVisaoCupons(itens) {
 
     const lista = Object.values(cupons).sort((a, b) => (b.data || 0) - (a.data || 0) || String(a.cupom).localeCompare(String(b.cupom)));
     const totalUnid = itens.reduce((s, c) => s + (c.qtd || 0), 0);
+    // Todos da mesma loja (detalhe de uma loja): a coluna só repetiria o nome
+    const variasLojas = new Set(lista.map(cp => cp.loja)).size > 1;
 
     const tbody = lista.map(cp => `
         <tr>
             <td><strong>${escapeHtml(cp.cupom)}</strong></td>
             <td>${fmtDataBR(cp.data)}</td>
-            <td>${escapeHtml(cp.loja)}</td>
+            ${variasLojas ? `<td>${escapeHtml(cp.loja)}</td>` : ''}
             <td>${escapeHtml(cp.vend)}</td>
             <td>${cp.produtos.length
                 ? cp.produtos.map(p => `${escapeHtml(p.nome)}${p.qtd !== null ? ` <span class="rec-sub">(${fmtInt(p.qtd)} un.)</span>` : ''}`).join('<br>')
@@ -157,8 +161,8 @@ function montarVisaoCupons(itens) {
 
     return {
         resumo: `${fmtInt(lista.length)} cupom(ns)` + (totalUnid ? ` · ${fmtInt(totalUnid)} unidade(s)` : ''),
-        thead: '<tr><th>Cupom</th><th>Data</th><th>Loja</th><th>Vendedor</th><th>Produtos (unidades)</th></tr>',
-        tbody: tbody || semDados(5)
+        thead: `<tr><th>Cupom</th><th>Data</th>${variasLojas ? '<th>Loja</th>' : ''}<th>Vendedor</th><th>Produtos (unidades)</th></tr>`,
+        tbody: tbody || semDados(variasLojas ? 5 : 4)
     };
 }
 
@@ -288,7 +292,8 @@ function semDados(colunas) {
     return `<tr><td colspan="${colunas}" style="color: var(--text-muted);">Sem registros.</td></tr>`;
 }
 
-// Fecha no X, no Esc ou clicando fora da janela (listeners registrados uma única vez)
+// Painel lateral ao lado do relatório: fecha no X ou no Esc (listeners registrados uma única vez).
+// Com ele aberto o relatório continua usável: clicar noutra tabela, barra ou loja troca o conteúdo.
 function initDrilldown() {
     const modal = document.getElementById('drill-modal');
     if (!modal) return;
@@ -301,7 +306,6 @@ function initDrilldown() {
         const proxima = abrir && abrir();
         if (proxima) mostrarDetalhe(proxima, { empilhar: true });
     });
-    modal.addEventListener('click', e => { if (e.target === modal) fecharDetalhe(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharDetalhe(); });
 }
 
