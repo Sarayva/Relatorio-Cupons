@@ -1020,13 +1020,25 @@ function montarAcoes({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela
     return acoes;
 }
 
-function montarManchete({ totCupons, lojasPadrao, alteracoes }) {
+// Mesmos itens que geram ações em "O que fazer", para a manchete nunca contradizer a lista
+function montarManchete({ totCupons, lojasPadrao, alteracoes, vendAlerta }) {
     const partes = [];
     if (lojasPadrao.lojas.length) partes.push(`<strong>${plural(lojasPadrao.lojas.length, 'loja acima', 'lojas acima')} do padrão</strong>`);
+    if (vendAlerta.length) partes.push(`<strong>${plural(vendAlerta.length, 'vendedor acima', 'vendedores acima')} do padrão</strong>`);
     const nAlt = alteracoes ? alteracoes.alteracoes.length : 0;
     if (nAlt) partes.push(`<strong>${plural(nAlt, 'alteração de tabela sugerida', 'alterações de tabela sugeridas')}</strong>`);
     const base = `${plural(totCupons, 'cupom', 'cupons')} com desconto no período`;
-    return partes.length ? `${base}, com ${partes.join(' e ')}.` : `${base}, sem nada fora do padrão.`;
+    if (!partes.length) return `${base}, sem nada fora do padrão.`;
+    const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}` : partes[0];
+    return `${base}, com ${lista}.`;
+}
+
+// Texto do filtro de tabela ativo ("PRIME", "PRIME, FLEX" ou "5 tabelas"); '' sem filtro
+function textoFiltroTabelas() {
+    if (typeof FILTRO_TABELAS === 'undefined' || !FILTRO_TABELAS || !FILTRO_TABELAS.size) return '';
+    const comum = typeof complementoComumTabelas === 'function' ? complementoComumTabelas() : '';
+    const nomes = [...FILTRO_TABELAS].map(n => comum ? nomeCurtoTabela(n) : n);
+    return nomes.length <= 3 ? nomes.join(', ') : `${nomes.length} tabelas`;
 }
 
 // Uma linha de barra: nome clicável, trilho com o preenchimento e (opcional) o traço da média
@@ -1074,6 +1086,18 @@ function blocoTabelas(porTabela, alteracoes) {
     const lista = porTabela.tabelas.filter(t => t.nome !== SEM_TABELA && t.itens > 0).slice(0, RESUMO_MAX_BARRAS);
     if (!lista.length) return '<p class="fato fato-ok">Nenhum desconto nas lojas com tabela.</p>';
     const porTab = alteracoesPorTabela(alteracoes);
+
+    // Uma tabela só (ex.: filtro numa tabela): uma barra não compara nada, vira uma frase
+    if (lista.length === 1) {
+        const t = lista[0];
+        const alt = porTab[t.nome];
+        return `
+            <button type="button" class="resumo-tabela-unica" data-tabela="${escapeHtml(t.nome)}" title="${escapeHtml(t.nome)}: clique para ver o detalhe.">
+                <strong>${escapeHtml(nomeCurtoTabela(t.nome))}</strong>:
+                ${plural(t.itens, 'item', 'itens')} com desconto em ${fmtNumBR(t.lojasAtivas)} de ${plural(t.lojasTabela, 'loja', 'lojas')},
+                ${alt ? `<span class="txt-${alt.alta ? 'alta' : 'media'}">${plural(alt.total, 'alteração sugerida', 'alterações sugeridas')}</span>` : 'sem alteração sugerida'}.
+            </button>`;
+    }
     const max = Math.max(...lista.map(t => t.itens));
     return `
         <div class="resumo-barras">
@@ -1125,7 +1149,7 @@ function gerarResumoExecutivo(dados) {
     const totalDias = recorrencia.totalDias;
     const basePequena = totCupons < AMOSTRA_MIN_CUPONS || totalDias < AMOSTRA_MIN_DIAS;
 
-    const manchete = montarManchete({ totCupons, lojasPadrao, alteracoes });
+    const manchete = montarManchete({ totCupons, lojasPadrao, alteracoes, vendAlerta });
     const acoes = montarAcoes({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons });
     const fatos = montarFatos({ totCupons, sumVendido, sumDesc, sumMargem, pctMedioDesc, kpisQtd, vendAlerta, linhaTop, diaCritico, prodTop: recorrencia.produtos[0], totalDias });
 
@@ -1133,13 +1157,18 @@ function gerarResumoExecutivo(dados) {
         `📅 ${escapeHtml(periodoTexto || 'Período não especificado')}`,
         tiposDesconto.length ? escapeHtml(tiposDesconto.join(', ')) : ''
     ].filter(Boolean).join(' <span class="sep">·</span> ');
+    // Com filtro de tabela, os números não são da rede inteira: deixa isso visível (e no texto copiado)
+    const filtro = textoFiltroTabelas();
+    const chipFiltro = filtro
+        ? ` <span class="sep">·</span> <span class="chip-filtro" title="O resumo considera só as lojas destas tabelas. Mude no filtro &quot;Tabela de desconto&quot;.">Filtro: ${escapeHtml(filtro)}</span>`
+        : '';
     const avisoBase = basePequena
         ? `<span class="chip-aviso" title="Menos de ${AMOSTRA_MIN_CUPONS} cupons ou ${AMOSTRA_MIN_DIAS} dias: use como indício e confirme antes de agir.">base pequena: ${plural(totCupons, 'cupom', 'cupons')} em ${plural(totalDias, 'dia', 'dias')}</span>`
         : '';
 
     const content = document.getElementById('summary-content');
     content.innerHTML = `
-        <div class="resumo-meta">${meta}${avisoBase}</div>
+        <div class="resumo-meta">${meta}${chipFiltro}${avisoBase}</div>
         <p class="resumo-manchete">${manchete}</p>
         <div class="resumo-corpo">
             <section>
@@ -1182,7 +1211,7 @@ function gerarResumoExecutivo(dados) {
     // Mesmo conteúdo em texto, para colar no WhatsApp ou no e-mail
     const linhas = [
         '📝 RESUMO EXECUTIVO - FARMAPAULO',
-        textoSemHtml(meta + (basePequena ? ` · base pequena (${plural(totCupons, 'cupom', 'cupons')} em ${plural(totalDias, 'dia', 'dias')})` : '')),
+        textoSemHtml(meta + chipFiltro + (basePequena ? ` · base pequena (${plural(totCupons, 'cupom', 'cupons')} em ${plural(totalDias, 'dia', 'dias')})` : '')),
         '',
         textoSemHtml(manchete),
         '',
