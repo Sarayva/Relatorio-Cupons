@@ -2,77 +2,144 @@
 // MÓDULO JS: TABELAS DE DESCONTO (LOJA -> TABELA)
 // ==========================================
 // Cada loja pertence a uma tabela de desconto (PRIME, FLEX, POPULAR...).
-// O mapeamento vem de um .txt, uma tabela por linha:
+// O mapeamento vem de um .txt em um destes formatos (podem ser misturados):
 //     NOME DA TABELA; 3, 4, 6, 7
+// ou o nome numa linha e as lojas na(s) linha(s) de baixo:
+//     PRIME FIDELIDADE
+//     03 - 04 - 06 - 07
+// Lojas separadas por vírgula, espaço, "-" ou "/". Um número entre parênteses no
+// fim do nome é o código da tabela: "PRIME FIDELIDADE (2447)".
 // Linhas vazias e linhas que começam com # são ignoradas.
+// Loja em mais de uma tabela (ex.: PRIME FIDELIDADE e PRIME LIMITE): as tabelas
+// dela viram um grupo só, "PRIME (FIDELIDADE / LIMITE)", para não contar a loja duas vezes.
 // O último arquivo importado fica salvo no navegador (localStorage).
 
 const TABELAS_STORAGE_KEY = 'fsp_tabelas_desconto';
 const SEM_TABELA = 'SEM TABELA';
 
-// { importadoEm: ISO, arquivo, tabelas: [{ nome, lojas: [numeros] }], lojaParaTabela: { numero: nome } }
+// { importadoEm: ISO, arquivo, tabelasArquivo: [{ nome, lojas }] (como no .txt),
+//   tabelas: [{ nome, lojas: [numeros] }] (agrupadas, sem loja repetida), lojaParaTabela: { numero: nome } }
 let TABELAS_DESCONTO = null;
 
 function temTabelasDesconto() {
     return !!(TABELAS_DESCONTO && TABELAS_DESCONTO.tabelas.length);
 }
 
-// Lê o .txt e devolve as tabelas, os erros de formato e as lojas repetidas em mais de uma tabela
+// Linha só com números de loja e separadores: "03 - 04 - 06", "3, 4 6"
+const RE_LINHA_LOJAS = /^[\d\s,;\-–—\/.]+$/;
+const RE_SEP_LOJAS = /[,;\s\-–—\/.]+/;
+
+// Lê o .txt e devolve as tabelas e os erros de formato
 function interpretarTabelasTxt(texto) {
     const tabelas = [];
     const porNome = {};
     const erros = [];
+    let atual = null; // tabela do último cabeçalho (formato nome numa linha, lojas embaixo)
+
+    // "PRIME FIDELIDADE (2447)": o número entre parênteses no fim é o código da tabela
+    const tabelaDoNome = bruto => {
+        const mCod = bruto.match(/^(.*?)\s*\((\d+)\)$/);
+        const nome = (mCod ? mCod[1] : bruto).trim();
+        const chave = nome.toUpperCase();
+        if (!porNome[chave]) {
+            porNome[chave] = { nome, codigo: mCod ? mCod[2] : '', lojas: [] };
+            tabelas.push(porNome[chave]);
+        }
+        return porNome[chave];
+    };
+
+    const lerLojas = (trecho, tabela, numLinha) => {
+        trecho.split(RE_SEP_LOJAS).filter(Boolean).forEach(token => {
+            const m = token.match(/^0*(\d+)$/);
+            if (!m) erros.push(`Linha ${numLinha} (${tabela.nome}): "${token}" não é um número de loja`);
+            else if (!tabela.lojas.includes(Number(m[1]))) tabela.lojas.push(Number(m[1]));
+        });
+    };
 
     String(texto || '').replace(/^﻿/, '').split(/\r?\n/).forEach((bruta, idx) => {
         const linha = bruta.trim();
         if (!linha || linha.startsWith('#')) return;
 
+        // Só números: lojas da tabela do cabeçalho acima
+        if (RE_LINHA_LOJAS.test(linha)) {
+            if (atual) lerLojas(linha, atual, idx + 1);
+            else erros.push(`Linha ${idx + 1}: lojas sem o nome da tabela antes ("${linha}")`);
+            return;
+        }
+
+        // "NOME; lojas" na mesma linha
         const sep = linha.indexOf(';');
-        if (sep === -1) {
-            erros.push(`Linha ${idx + 1}: falta o ";" entre o nome da tabela e as lojas ("${linha}")`);
+        if (sep !== -1) {
+            const nome = linha.slice(0, sep).trim().replace(/\s+/g, ' ');
+            if (!nome) {
+                erros.push(`Linha ${idx + 1}: nome da tabela vazio`);
+                return;
+            }
+            atual = tabelaDoNome(nome);
+            lerLojas(linha.slice(sep + 1), atual, idx + 1);
             return;
         }
 
-        const nome = linha.slice(0, sep).trim().replace(/\s+/g, ' ');
-        if (!nome) {
-            erros.push(`Linha ${idx + 1}: nome da tabela vazio`);
-            return;
-        }
-
-        const lojas = [];
-        linha.slice(sep + 1).split(/[,;\s]+/).filter(Boolean).forEach(token => {
-            const m = token.match(/^0*(\d+)$/);
-            if (m) lojas.push(Number(m[1]));
-            else erros.push(`Linha ${idx + 1} (${nome}): "${token}" não é um número de loja`);
-        });
-
-        // Mesmo nome em mais de uma linha: junta as lojas na mesma tabela
-        const chave = nome.toUpperCase();
-        if (!porNome[chave]) {
-            porNome[chave] = { nome, lojas: [] };
-            tabelas.push(porNome[chave]);
-        }
-        lojas.forEach(n => { if (!porNome[chave].lojas.includes(n)) porNome[chave].lojas.push(n); });
+        // Só o nome: as lojas vêm nas linhas de baixo
+        atual = tabelaDoNome(linha.replace(/\s+/g, ' '));
     });
 
     if (!tabelas.length && !erros.length) erros.push('Nenhuma tabela encontrada no arquivo.');
 
-    const tabelasDaLoja = {};
-    tabelas.forEach(t => t.lojas.forEach(n => {
-        (tabelasDaLoja[n] = tabelasDaLoja[n] || []).push(t.nome);
-    }));
-    const duplicadas = Object.entries(tabelasDaLoja)
-        .filter(([, nomes]) => nomes.length > 1)
-        .map(([n, nomes]) => ({ loja: Number(n), tabelas: nomes }))
-        .sort((a, b) => a.loja - b.loja);
-
-    return { tabelas, erros, duplicadas };
+    return { tabelas, erros };
 }
 
-function montarMapeamentoTabelas(tabelas, importadoEm, arquivo) {
+// "PRIME FIDELIDADE" + "PRIME LIMITE" -> "PRIME (FIDELIDADE / LIMITE)";
+// sem início em comum -> "A / B"
+function nomeDoGrupo(nomes) {
+    if (nomes.length === 1) return nomes[0];
+    const palavras = nomes.map(n => n.split(' '));
+    let comum = 0;
+    while (palavras.every(p => comum < p.length - 1 && p[comum].toUpperCase() === palavras[0][comum].toUpperCase())) comum++;
+    if (!comum) return nomes.join(' / ');
+    return `${palavras[0].slice(0, comum).join(' ')} (${palavras.map(p => p.slice(comum).join(' ')).join(' / ')})`;
+}
+
+// Junta as tabelas de cada loja num grupo, para cada loja ficar em um grupo só
+function agruparTabelas(tabelasArquivo) {
+    const daLoja = new Map();
+    tabelasArquivo.forEach(t => t.lojas.forEach(n => {
+        if (!daLoja.has(n)) daLoja.set(n, []);
+        daLoja.get(n).push(t.nome);
+    }));
+
+    const grupos = [];
+    const porNome = {};
+    const grupo = nome => {
+        if (!porNome[nome]) {
+            porNome[nome] = { nome, lojas: [], codigos: [] };
+            grupos.push(porNome[nome]);
+        }
+        return porNome[nome];
+    };
+    tabelasArquivo.forEach(t => {
+        if (!t.lojas.length) grupo(t.nome); // tabela sem loja continua aparecendo
+        t.lojas.forEach(n => {
+            const g = grupo(nomeDoGrupo(daLoja.get(n)));
+            if (!g.lojas.includes(n)) g.lojas.push(n);
+        });
+    });
+    // Códigos das tabelas do .txt que formam cada grupo ("2447 / 2449")
+    tabelasArquivo.forEach(t => {
+        if (!t.codigo) return;
+        grupos.forEach(g => {
+            const dela = g.nome === t.nome || t.lojas.some(n => g.lojas.includes(n));
+            if (dela && !g.codigos.includes(t.codigo)) g.codigos.push(t.codigo);
+        });
+    });
+    return grupos;
+}
+
+function montarMapeamentoTabelas(tabelasArquivo, importadoEm, arquivo) {
+    const tabelas = agruparTabelas(tabelasArquivo);
     const lojaParaTabela = {};
     tabelas.forEach(t => t.lojas.forEach(n => { lojaParaTabela[n] = t.nome; }));
-    return { importadoEm, arquivo, tabelas, lojaParaTabela };
+    return { importadoEm, arquivo, tabelasArquivo, tabelas, lojaParaTabela };
 }
 
 function salvarTabelasLocal(mapa) {
@@ -80,7 +147,7 @@ function salvarTabelasLocal(mapa) {
         localStorage.setItem(TABELAS_STORAGE_KEY, JSON.stringify({
             importadoEm: mapa.importadoEm,
             arquivo: mapa.arquivo,
-            tabelas: mapa.tabelas
+            tabelas: mapa.tabelasArquivo
         }));
         return true;
     } catch (err) {
@@ -97,7 +164,7 @@ function carregarTabelasLocal() {
         if (!salvo || !Array.isArray(salvo.tabelas)) return null;
         const tabelas = salvo.tabelas
             .filter(t => t && t.nome && Array.isArray(t.lojas))
-            .map(t => ({ nome: String(t.nome), lojas: t.lojas.map(Number).filter(n => Number.isInteger(n)) }));
+            .map(t => ({ nome: String(t.nome), codigo: t.codigo ? String(t.codigo) : '', lojas: t.lojas.map(Number).filter(n => Number.isInteger(n)) }));
         return tabelas.length ? montarMapeamentoTabelas(tabelas, salvo.importadoEm, salvo.arquivo) : null;
     } catch (err) {
         console.warn('Não foi possível ler as tabelas de desconto salvas:', err);
@@ -159,7 +226,7 @@ function abrirListaTabelas() {
     if (!temTabelasDesconto()) return;
     const tbody = TABELAS_DESCONTO.tabelas.map(t => `
         <tr>
-            <td><strong>${escapeHtml(t.nome)}</strong></td>
+            <td><strong>${escapeHtml(t.nome)}</strong>${t.codigos.length ? `<br><span class="rec-sub">Cód. ${escapeHtml(t.codigos.join(' / '))}</span>` : ''}</td>
             <td>${t.lojas.length}</td>
             <td>${t.lojas.slice().sort((a, b) => a - b).map(n => escapeHtml(nomeLojaPorNumero(n))).join('<br>') || '<span class="rec-sub">Nenhuma loja</span>'}</td>
         </tr>
@@ -201,18 +268,12 @@ async function importarArquivoTabelas(file) {
         return false;
     }
 
-    const { tabelas, erros, duplicadas } = interpretarTabelasTxt(texto);
+    const { tabelas, erros } = interpretarTabelasTxt(texto);
 
     if (erros.length) {
         alert(`Arquivo "${file.name}" não aceito: corrija as linhas abaixo e importe de novo.\n\n` +
             erros.slice(0, 15).join('\n') + (erros.length > 15 ? `\n... e mais ${erros.length - 15}` : '') +
-            '\n\nFormato esperado, uma tabela por linha:\nNOME DA TABELA; 3, 4, 6, 7');
-        return false;
-    }
-
-    if (duplicadas.length) {
-        alert(`Arquivo "${file.name}" não aceito: cada loja deve estar em uma única tabela.\n\nLojas em mais de uma tabela:\n` +
-            duplicadas.map(d => `• ${nomeLojaPorNumero(d.loja)}: ${d.tabelas.join(', ')}`).join('\n') +
+            '\n\nFormatos aceitos:\nNOME DA TABELA; 3, 4, 6, 7\nou o nome numa linha e as lojas embaixo:\nPRIME FIDELIDADE\n03 - 04 - 06 - 07' +
             (TABELAS_DESCONTO ? '\n\nAs tabelas carregadas anteriormente continuam valendo.' : ''));
         return false;
     }
