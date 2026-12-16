@@ -200,6 +200,19 @@ function listarTabelasDasLojas(lojas) {
     return Array.from(new Set(lojas.map(getTabelaPorNomeLoja))).sort().join(', ');
 }
 
+// "PRIME (FIDELIDADE / LIMITE)" -> "PRIME": o que está entre parênteses no fim
+// costuma se repetir em todas as tabelas e só ocupa espaço nas listas
+function nomeCurtoTabela(nome) {
+    return String(nome).replace(/\s*\([^()]*\)$/, '') || String(nome);
+}
+
+// "(FIDELIDADE / LIMITE)" quando todas as tabelas terminam com o mesmo complemento, senão ''
+function complementoComumTabelas() {
+    if (!temTabelasDesconto()) return '';
+    const complementos = TABELAS_DESCONTO.tabelas.map(t => (t.nome.match(/\(([^()]*)\)$/) || [])[1] || '');
+    return complementos[0] && complementos.every(c => c === complementos[0]) ? complementos[0] : '';
+}
+
 function nomeLojaPorNumero(numero) {
     return STORE_MAP[numero] || `Loja ${numero}`;
 }
