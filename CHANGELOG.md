@@ -6,6 +6,18 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.10.1] - 2026-12-16
+
+### Corrigido
+- Filtro "Tabela de desconto" mostra os nomes curtos (PRIME, FLEX...), em
+  uma linha, com "(fidelidade / limite)" uma vez só ao lado do título.
+- Resumo Executivo indica o filtro de tabela ativo ("Filtro: PRIME"),
+  também no texto copiado.
+- Manchete do resumo não diz mais "sem nada fora do padrão" quando há
+  vendedores acima da média.
+- Com uma tabela só, o bloco "Tabelas de desconto" mostra uma frase com
+  itens, lojas e alterações, em vez de uma barra única.
+
 ## [1.10.0] - 2026-12-16
 
 ### Alterado

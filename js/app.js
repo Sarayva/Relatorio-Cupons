@@ -577,19 +577,27 @@ function montarFiltroTabelas() {
     const nomes = TABELAS_DESCONTO.tabelas.map(t => t.nome);
     if (listarLojasSemTabela(getRecordsSemFiltro()).length) nomes.push(SEM_TABELA);
 
+    // Nome curto ("PRIME") na lista; o complemento comum a todas
+    // ("FIDELIDADE / LIMITE") aparece uma vez só, ao lado do título do filtro
+    // Sem complemento comum, mantém o nome inteiro (dois nomes curtos poderiam coincidir)
+    const comum = complementoComumTabelas();
+    const rotulo = n => comum ? nomeCurtoTabela(n) : n;
+    const complemento = document.getElementById('filtro-tabelas-complemento');
+    if (complemento) complemento.textContent = comum ? `(${comum.toLowerCase()})` : '';
+
     const options = document.getElementById('options-ms-tabelas');
     options.innerHTML = nomes.map(n => `
-        <label class="ms-option-label">
+        <label class="ms-option-label" title="${escapeHtml(n)}">
             <input type="checkbox" value="${escapeHtml(n)}" ${tabelaPassaFiltro(n) ? 'checked' : ''}>
             <span class="dot-tabela" style="background:${getCorTabela(n)}"></span>
-            <span>${escapeHtml(n)}</span>
+            <span>${escapeHtml(rotulo(n))}</span>
         </label>
     `).join('');
 
     const atualizarRotulo = marcadas => {
         document.getElementById('label-ms-tabelas').innerText =
             marcadas.length === nomes.length ? `Todas as Tabelas (${nomes.length})`
-                : marcadas.length === 1 ? marcadas[0]
+                : marcadas.length === 1 ? rotulo(marcadas[0])
                     : `${marcadas.length} Tabelas Selecionadas`;
     };
 

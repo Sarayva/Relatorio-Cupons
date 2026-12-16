@@ -539,6 +539,37 @@
             color: #b45309;
         }
 
+        /* Filtro de tabela ativo: o resumo não é da rede inteira */
+        .chip-filtro {
+            color: var(--accent);
+            font-weight: 600;
+            cursor: help;
+        }
+
+        /* Bloco "Tabelas de desconto" com uma tabela só (js/overview.js: blocoTabelas) */
+        .resumo-tabela-unica {
+            display: block;
+            width: 100%;
+            text-align: left;
+            background: none;
+            border: 0;
+            border-radius: 8px;
+            padding: 0.45rem 0.4rem;
+            font: inherit;
+            font-size: 0.92rem;
+            line-height: 1.5;
+            color: var(--text-main);
+            cursor: pointer;
+        }
+
+        .resumo-tabela-unica:hover {
+            background: rgba(127, 127, 127, 0.1);
+        }
+
+        .txt-alta { color: var(--color-red); font-weight: 600; }
+        .txt-media { color: var(--color-yellow); font-weight: 600; }
+        body.light-theme .txt-media { color: #b45309; }
+
         .resumo-manchete {
             font-size: 1.4rem;
             line-height: 1.35;
@@ -1107,6 +1138,16 @@
         #dropdown-ms-tabelas {
             left: auto;
             right: 0;
+            min-width: 220px;
+        }
+
+        #options-ms-tabelas .ms-option-label {
+            white-space: nowrap;
+        }
+
+        .filtro-complemento {
+            font-weight: 400;
+            color: var(--text-muted);
         }
 
         .alert.alert-warning {
@@ -1566,7 +1607,7 @@
             <div class="view-mode-filters">
             <!-- FILTRO POR TABELA DE DESCONTO: vale para todo o painel (js/app.js) -->
             <div id="filtro-tabelas" class="comparison-selectors hidden">
-                <span style="font-weight: 700;">Tabela de desconto:</span>
+                <span style="font-weight: 700;">Tabela de desconto <span id="filtro-tabelas-complemento" class="filtro-complemento"></span>:</span>
                 <div class="multi-select-container">
                     <button type="button" class="multi-select-btn" id="btn-ms-tabelas">
                         <span id="label-ms-tabelas">Todas as Tabelas</span>
