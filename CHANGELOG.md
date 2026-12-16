@@ -6,6 +6,23 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.9.0] - 2026-12-16
+
+### Adicionado
+- Resumo Executivo: card "Tabelas de Desconto", com a tabela que teve
+  mais itens com desconto, quantas alterações estão sugeridas (e quantas
+  de prioridade alta) e o link para "Exportar Alterações".
+
+### Alterado
+- Parecer Gerencial montado com o que apareceu no período (lojas e
+  vendedores acima do padrão, alterações de tabela, linha que concentra
+  40%+ dos cupons), em tópicos. Avisa quando a base é pequena (menos de
+  100 cupons ou 7 dias). Antes era sempre o mesmo texto.
+- Alertas de concentração: um quadro só, com o mesmo critério do card
+  "Concentração por Loja" (5+ cupons e 1,5× a média por loja), mostrando
+  quantas vezes a média e o % da rede de cada loja. Antes eram um quadro
+  por loja, com 10% do total como critério.
+
 ## [1.8.0] - 2026-12-16
 
 ### Adicionado
