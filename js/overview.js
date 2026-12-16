@@ -577,18 +577,8 @@ function calcularDashboard(records) {
     const arrLinha = Object.entries(pLinha).map(([nome, set]) => ({ nome, q: set.size })).sort((a, b) => b.q - a.q);
 
     const totCupons = gCupons.size || 1;
-    const alertDiv = document.getElementById('alert-container');
-    alertDiv.innerHTML = '';
-
-    arrLojas.forEach(l => {
-        let pct = (l.q / totCupons) * 100;
-        if (pct >= 10) {
-            let div = document.createElement('div');
-            div.className = 'alert';
-            div.innerHTML = `<strong>ALERTA DE CONCENTRAÇÃO:</strong> A loja <strong>${l.nome}</strong> é responsável por <strong>${pct.toFixed(1)}%</strong> do total de cupons da rede (${l.q.toLocaleString('pt-BR')} cupons).`;
-            alertDiv.appendChild(div);
-        }
-    });
+    const lojasPadrao = lojasForaDoPadrao(arrLojas, totCupons, gLojas.size);
+    renderAlertasLojas(lojasPadrao);
 
     const top8Lojas = arrLojas.slice(0, 8);
     const top8Vend = arrVend.slice(0, 8);
@@ -648,11 +638,13 @@ function calcularDashboard(records) {
     const tiposDesconto = Array.from(gTiposDesc);
 
     const porTabela = renderTabelasDesconto(records);
+    // Mesmo cálculo do "Exportar Alterações", para o card das tabelas e o parecer
+    const alteracoes = porTabela && typeof calcularAlteracoes === 'function' ? calcularAlteracoes(records) : null;
 
     gerarResumoExecutivo({
         totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc,
         arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto,
-        kpisQtd, tiposDesconto, recorrencia
+        kpisQtd, tiposDesconto, recorrencia, lojasPadrao, porTabela, alteracoes
     });
 
     GLOBAL_EXPORT_DATA = { arrLojas, arrVend, arrCats, arrLinha, diaData, financeiroLoja, kpisQtd, tiposDesconto, recorrencia, periodoTexto, porTabela };
@@ -845,14 +837,136 @@ function renderRecorrencia({ totalDias, vendedores, lojas, produtos }) {
     }
 }
 
-function gerarResumoExecutivo(dados) {
-    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto, kpisQtd, tiposDesconto, recorrencia } = dados;
+// ------------------------------------------
+// LOJAS ACIMA DO PADRÃO (alertas + card "Concentração por Loja")
+// ------------------------------------------
+// Um critério só para o card e os alertas: 1,5× a média de cupons por loja e um
+// mínimo de cupons, porque com poucos cupons qualquer loja passa da média por acaso.
+const PADRAO_MULTIPLO_MEDIA = 1.5;
+const PADRAO_MIN_CUPONS_LOJA = 5;
+// Parecer: linha que concentra 40%+ dos cupons pede revisão das diretrizes dela
+const PARECER_LINHA_DOMINANTE = 0.4;
+// Parecer: abaixo disso o período é base pequena e as conclusões são só indício
+const AMOSTRA_MIN_CUPONS = 100;
+const AMOSTRA_MIN_DIAS = 7;
 
-    const mediaLojas = totCupons / (gLojas.size || 1);
-    const lojasAlerta = arrLojas.filter(l => l.q > mediaLojas * 1.3);
+const fmtVezes = v => `${fmtNumBR(v, 1)}×`;
+
+function lojasForaDoPadrao(arrLojas, totCupons, nLojas) {
+    const media = totCupons / (nLojas || 1);
+    const lojas = arrLojas
+        .filter(l => l.q >= PADRAO_MIN_CUPONS_LOJA && l.q >= media * PADRAO_MULTIPLO_MEDIA)
+        .map(l => ({ ...l, vezes: l.q / media, pct: (l.q / totCupons) * 100 }));
+    return { media, lojas };
+}
+
+function textoCriterioPadrao(media) {
+    return `${PADRAO_MIN_CUPONS_LOJA}+ cupons e ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média de ${fmtNumBR(media, 1)} cupons por loja`;
+}
+
+// Um quadro só, com as lojas lado a lado
+function renderAlertasLojas({ media, lojas }) {
+    const alertDiv = document.getElementById('alert-container');
+    if (!alertDiv) return;
+    alertDiv.innerHTML = lojas.length ? `
+        <div class="alert">
+            <strong>⚠ ${lojas.length} loja(s) acima do padrão</strong>
+            <span class="alert-criterio">(${textoCriterioPadrao(media)})</span>
+            <div class="alert-lojas">
+                ${lojas.map(l => `<span><strong>${escapeHtml(l.nome)}</strong>: ${fmtNumBR(l.q)} cupons · ${fmtVezes(l.vezes)} a média · ${fmtNumBR(l.pct, 1)}% da rede</span>`).join('')}
+            </div>
+        </div>` : '';
+}
+
+// ------------------------------------------
+// CARD "TABELAS DE DESCONTO" DO RESUMO
+// ------------------------------------------
+function cardTabelasResumo(porTabela, alteracoes) {
+    if (!porTabela) {
+        return {
+            texto: 'Importe as tabelas de desconto para ver quais tabelas concentram descontos e o que pede alteração de preço.',
+            acao: '<label for="file-input-tabelas" class="summary-item-acao">🏷️ Importar tabelas de desconto</label>'
+        };
+    }
+
+    const comDesconto = porTabela.tabelas.filter(t => t.nome !== SEM_TABELA && t.itens > 0);
+    const top = comDesconto[0]; // já vem ordenado por itens
+    const partes = [];
+    partes.push(top
+        ? `<strong>${escapeHtml(top.nome)}</strong> teve mais itens com desconto: <strong>${fmtNumBR(top.itens)} itens</strong> em ${fmtNumBR(top.lojasAtivas)} de ${fmtNumBR(top.lojasTabela)} loja(s) (${fmtNumBR(top.itensPorLoja, 1)} por loja).`
+        : 'Nenhum desconto nas lojas com tabela neste período.');
+
+    const alts = alteracoes ? alteracoes.alteracoes : [];
+    if (alts.length) {
+        const alta = alts.filter(a => a.prioridade === 'Alta').length;
+        const nTabelas = new Set(alts.map(a => a.tabela)).size;
+        const varias = alteracoes.variasTabelas.length;
+        partes.push(`<span class="summary-item-highlight">${fmtNumBR(alts.length)} alteração(ões) sugerida(s)</span>` +
+            ` (${fmtNumBR(alta)} de prioridade alta) em ${fmtNumBR(nTabelas)} tabela(s)` +
+            (varias ? `; ${fmtNumBR(varias)} item(ns) pedem alteração em ${ALT_MIN_TABELAS}+ tabelas, sinal de preço base errado.` : '.'));
+    } else if (top) {
+        partes.push('Nenhuma alteração de tabela sugerida: os descontos do período são casos pontuais de cliente ou loja.');
+    }
+
+    const semTabela = alteracoes ? alteracoes.pendencias.length : 0;
+    if (semTabela) partes.push(`${fmtNumBR(semTabela)} loja(s) da planilha sem tabela.`);
+
+    return {
+        texto: partes.join(' '),
+        acao: alts.length ? '<a href="#" class="summary-item-acao" data-exportar-alteracoes>📋 Exportar Alterações</a>' : ''
+    };
+}
+
+// ------------------------------------------
+// PARECER GERENCIAL: montado com o que apareceu no período
+// ------------------------------------------
+function montarParecer({ lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons, totalDias, sumDesc, sumMargem, pctMedioDesc }) {
+    const itens = [];
+
+    if (lojasPadrao.lojas.length) {
+        itens.push(`Verificar primeiro as lojas <strong>${lojasPadrao.lojas.slice(0, 4).map(l => escapeHtml(semCodigo(l.nome))).join(', ')}</strong>` +
+            (lojasPadrao.lojas.length > 4 ? ` e mais ${lojasPadrao.lojas.length - 4}` : '') +
+            `: emitiram ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} ou mais a média de cupons por loja.`);
+    }
+
+    if (vendAlerta.length) {
+        itens.push(`Alinhar com a supervisão os vendedores <strong>${vendAlerta.slice(0, 3).map(v => escapeHtml(semCodigo(v.nome))).join(', ')}</strong>` +
+            (vendAlerta.length > 3 ? ` e mais ${vendAlerta.length - 3}` : '') +
+            ` (acima de ${fmtVezes(PADRAO_MULTIPLO_MEDIA)} a média de ${fmtNumBR(mediaVend, 1)} cupons por vendedor).`);
+    }
+
+    if (alteracoes && alteracoes.alteracoes.length) {
+        const porTab = {};
+        alteracoes.alteracoes.forEach(a => { porTab[a.tabela] = (porTab[a.tabela] || 0) + 1; });
+        const [tabTop, nTop] = Object.entries(porTab).sort((a, b) => b[1] - a[1])[0];
+        itens.push(`Revisar as tabelas de desconto: <strong>${fmtNumBR(alteracoes.alteracoes.length)} alteração(ões)</strong> sugerida(s), ` +
+            `a maior parte em <strong>${escapeHtml(tabTop)}</strong> (${fmtNumBR(nTop)}). O detalhe está em "Exportar Alterações".`);
+    } else if (!porTabela) {
+        itens.push('Importar as tabelas de desconto para saber se algum desconto indica preço errado na tabela.');
+    }
+
+    if (linhaTop.q / totCupons >= PARECER_LINHA_DOMINANTE) {
+        itens.push(`Revisar as diretrizes de desconto da linha <strong>${escapeHtml(linhaTop.nome)}</strong>, que concentra ${fmtNumBR((linhaTop.q / totCupons) * 100, 1)}% dos cupons.`);
+    }
+
+    if (APP_CONFIG.mostrarValores) {
+        itens.push(`Os descontos somaram <strong>${fmtBL.format(sumDesc)}</strong> (${pctMedioDesc}% em média), com margem líquida de <strong>${fmtBL.format(sumMargem)}</strong>.`);
+    }
+
+    if (!itens.length) itens.push('Nenhum ponto fora do padrão neste período.');
+
+    if (totCupons < AMOSTRA_MIN_CUPONS || totalDias < AMOSTRA_MIN_DIAS) {
+        itens.push(`<em>Base pequena (${fmtNumBR(totCupons)} cupons em ${fmtNumBR(totalDias)} dia(s)): use como indício e confirme antes de agir.</em>`);
+    }
+
+    return `<ul class="summary-exec-lista">${itens.map(t => `<li>${t}</li>`).join('')}</ul>`;
+}
+
+function gerarResumoExecutivo(dados) {
+    const { totCupons, sumVendido, sumDesc, sumMargem, countPct, sumPctDesc, arrLojas, arrVend, arrLinha, arrCats, diaData, gLojas, gVend, periodoTexto, kpisQtd, tiposDesconto, recorrencia, lojasPadrao, porTabela, alteracoes } = dados;
 
     const mediaVend = totCupons / (gVend.size || 1);
-    const vendAlerta = arrVend.filter(v => v.q > mediaVend * 1.5);
+    const vendAlerta = arrVend.filter(v => v.q > mediaVend * PADRAO_MULTIPLO_MEDIA);
 
     const pctMédioDesc = countPct ? (sumPctDesc / countPct).toFixed(1) : 0;
     const linhaTop = arrLinha.length ? arrLinha[0] : { nome: 'N/A', q: 0 };
@@ -875,9 +989,15 @@ function gerarResumoExecutivo(dados) {
         ? `<span style="margin-left: 1.5rem;">🏷️ <strong>Tipo de desconto:</strong> ${escapeHtml(tiposDesconto.join(', '))}</span>`
         : '';
 
-    const parecer = APP_CONFIG.mostrarValores
-        ? `Recomenda-se realizar a auditoria operacional prioritária nas lojas com concentração superior a 10% e revisar as diretrizes de desconto da linha <strong>${linhaTop.nome}</strong> para preservar a margem líquida de <strong>${fmtBL.format(sumMargem)}</strong>.`
-        : `Recomenda-se realizar a auditoria operacional prioritária nas lojas com concentração superior a 10%, alinhar com a supervisão os vendedores recorrentes e revisar as diretrizes de desconto da linha <strong>${linhaTop.nome}</strong>.`;
+    const parecer = montarParecer({
+        lojasPadrao, vendAlerta, mediaVend, alteracoes, porTabela, linhaTop, totCupons,
+        totalDias: recorrencia.totalDias, sumDesc, sumMargem, pctMedioDesc: pctMédioDesc
+    });
+
+    const cardTabelas = cardTabelasResumo(porTabela, alteracoes);
+    const textoLojas = lojasPadrao.lojas.length
+        ? `<span class="summary-item-highlight">${lojasPadrao.lojas.map(l => escapeHtml(l.nome)).join(', ')}</span> acima do padrão (${textoCriterioPadrao(lojasPadrao.media)}).`
+        : `Nenhuma loja acima do padrão (${textoCriterioPadrao(lojasPadrao.media)}).`;
 
     const html = `
         <div class="summary-period-bar">
@@ -893,7 +1013,7 @@ function gerarResumoExecutivo(dados) {
             <div class="summary-item">
                 <div class="summary-item-header">🏢 Concentração por Loja</div>
                 <div class="summary-item-text">
-                    ${lojasAlerta.length ? `Lojas com alto volume de exceções: <span class="summary-item-highlight">${lojasAlerta.map(l => l.nome).join(', ')}</span> (acima de 30% da média).` : 'Distribuição de cupons entre as lojas está equilibrada.'}
+                    ${textoLojas}
                 </div>
             </div>
             <div class="summary-item">
@@ -920,6 +1040,13 @@ function gerarResumoExecutivo(dados) {
                     ${textoProduto}
                 </div>
             </div>
+            <div class="summary-item summary-item-largo">
+                <div class="summary-item-header">🏷️ Tabelas de Desconto</div>
+                <div class="summary-item-text">
+                    ${cardTabelas.texto}
+                </div>
+                ${cardTabelas.acao}
+            </div>
         </div>
         <div class="summary-exec-box">
             <div class="summary-exec-title">💡 Parecer Gerencial FarmaPaulo</div>
@@ -929,7 +1056,13 @@ function gerarResumoExecutivo(dados) {
         </div>
     `;
 
-    document.getElementById('summary-content').innerHTML = html;
+    const content = document.getElementById('summary-content');
+    content.innerHTML = html;
+    // O link do card usa o mesmo botão da seção de tabelas
+    content.querySelector('[data-exportar-alteracoes]')?.addEventListener('click', e => {
+        e.preventDefault();
+        document.getElementById('btn-export-alteracoes')?.click();
+    });
 }
 
 function initCopySummary() {
@@ -965,7 +1098,8 @@ function initCopySummary() {
         });
 
         if (execTitle && execDesc) {
-            copyText += `${execTitle.innerText.trim()}\n${execDesc.innerText.trim()}\n`;
+            const pontos = Array.from(execDesc.querySelectorAll('li')).map(li => `- ${li.innerText.trim()}`);
+            copyText += `${execTitle.innerText.trim()}\n${pontos.length ? pontos.join('\n') : execDesc.innerText.trim()}\n`;
         }
 
         try {

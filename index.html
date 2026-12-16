@@ -603,6 +603,46 @@
             line-height: 1.45;
         }
 
+        .summary-exec-lista {
+            margin: 0;
+            padding-left: 1.2rem;
+        }
+
+        .summary-exec-lista li + li {
+            margin-top: 0.25rem;
+        }
+
+        /* Card das tabelas de desconto: linha inteira, com o link de ação à direita */
+        .summary-item-largo {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .summary-item-largo .summary-item-header {
+            flex: 0 0 100%;
+            margin-bottom: 0;
+        }
+
+        .summary-item-largo .summary-item-text {
+            flex: 1 1 400px;
+        }
+
+        .summary-item-acao {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--accent);
+            text-decoration: none;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .summary-item-acao:hover {
+            text-decoration: underline;
+        }
+
         /* --- QUADROS DE ALERTA --- */
         #alert-container {
             margin-bottom: 1.5rem;
@@ -622,6 +662,18 @@
             background: #fde8e8;
             border-color: #f8b4b4;
             color: #9b1c1c;
+        }
+
+        .alert-criterio {
+            opacity: 0.8;
+            font-size: 0.82rem;
+        }
+
+        .alert-lojas {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.25rem 1.5rem;
+            margin-top: 0.4rem;
         }
 
         /* --- ESTRUTURA DE GRÁFICOS --- */
