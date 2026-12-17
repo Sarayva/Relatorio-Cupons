@@ -6,6 +6,12 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.11.1] - 2026-12-17
+
+### Alterado
+- Card "Top Lojas com Cupons" sem o "(Menos = Melhor)" no título; vale
+  também para a imagem baixada.
+
 ## [1.11.0] - 2026-12-17
 
 ### Adicionado
