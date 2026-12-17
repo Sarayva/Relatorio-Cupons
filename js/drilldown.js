@@ -133,6 +133,14 @@ function fecharDetalhe() {
 const fmtDataBR = d => d ? d.toLocaleDateString('pt-BR') : '—';
 const fmtInt = n => Number(n || 0).toLocaleString('pt-BR');
 
+// Nome do produto com "(N un.)": a quantidade fica colada na última palavra
+// do nome (espaços não separáveis), para nunca quebrar no meio nem sobrar
+// sozinha numa linha
+function nomeComQuantidade(p) {
+    if (p.qtd === null) return escapeHtml(p.nome);
+    return `${escapeHtml(p.nome)}&nbsp;<span class="rec-sub">(${fmtInt(p.qtd)}&nbsp;un.)</span>`;
+}
+
 // Uma linha por cupom (loja + nº do cupom), com os produtos do cupom dentro
 function montarVisaoCupons(itens) {
     const cupons = {};
@@ -154,13 +162,13 @@ function montarVisaoCupons(itens) {
             ${variasLojas ? `<td>${escapeHtml(cp.loja)}</td>` : ''}
             <td>${escapeHtml(cp.vend)}</td>
             <td>${cp.produtos.length
-                ? cp.produtos.map(p => `${escapeHtml(p.nome)}${p.qtd !== null ? ` <span class="rec-sub">(${fmtInt(p.qtd)} un.)</span>` : ''}`).join('<br>')
+                ? cp.produtos.map(nomeComQuantidade).join('<br>')
                 : '<span class="rec-sub">Planilha sem coluna de produto</span>'}</td>
         </tr>
     `).join('');
 
     return {
-        resumo: `${fmtInt(lista.length)} cupom(ns)` + (totalUnid ? ` · ${fmtInt(totalUnid)} unidade(s)` : ''),
+        resumo: plural(lista.length, 'cupom', 'cupons') + (totalUnid ? ` · ${plural(totalUnid, 'unidade', 'unidades')}` : ''),
         thead: `<tr><th>Cupom</th><th>Data</th>${variasLojas ? '<th>Loja</th>' : ''}<th>Vendedor</th><th>Produtos (unidades)</th></tr>`,
         tbody: tbody || semDados(variasLojas ? 5 : 4)
     };
@@ -194,7 +202,7 @@ function montarVisaoProdutos(itens, atributosLinha = null) {
 
     return {
         resumo: lista.length
-            ? `${fmtInt(lista.length)} produto(s) em ${fmtInt(totalCupons)} cupom(ns)`
+            ? `${plural(lista.length, 'produto', 'produtos')} em ${plural(totalCupons, 'cupom', 'cupons')}`
             : 'Esta planilha não tem coluna de produto.',
         thead: '<tr><th>Produto</th><th>Linha</th><th>Cupons</th><th>Unidades</th><th>Lojas</th></tr>',
         tbody: tbody || semDados(5)

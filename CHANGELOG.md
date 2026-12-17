@@ -6,6 +6,14 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.11.2] - 2026-12-17
+
+### Corrigido
+- Painel lateral: a quantidade "(1 un.)" não quebra mais no meio da
+  linha; fica inteira e junto do nome do produto.
+- Topo do painel lateral com o plural certo ("4 cupons · 8 unidades" em
+  vez de "4 cupom(ns) · 8 unidade(s)").
+
 ## [1.11.1] - 2026-12-17
 
 ### Alterado
