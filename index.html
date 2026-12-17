@@ -1528,6 +1528,52 @@
             color: var(--text-main);
             margin: 1.25rem 0 0.25rem;
         }
+
+        /* Nomes das colunas grudados no topo ao rolar (a linha de baixo vira sombra,
+           porque a borda some com border-collapse) */
+        .drill-body thead th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: var(--card-bg);
+            border-bottom: none;
+            box-shadow: inset 0 -1px 0 var(--border);
+        }
+
+        /* Busca fixa abaixo do título: esconde as linhas que não têm o texto */
+        .drill-filtro {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 1.25rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .drill-filtro input {
+            flex: 1;
+            min-width: 0;
+            background: var(--bg-color, transparent);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-main);
+            font: inherit;
+            font-size: 0.9rem;
+            padding: 0.45rem 0.7rem;
+        }
+
+        .drill-filtro input:focus {
+            outline: none;
+            border-color: var(--text-muted);
+        }
+
+        #drill-contagem {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .drill-body .filtro-oculta {
+            display: none;
+        }
     </style>
 </head>
 
@@ -1991,6 +2037,10 @@
                     <button id="drill-voltar" class="drill-close hidden" title="Voltar à tela anterior">← Voltar</button>
                     <button id="drill-close" class="drill-close" title="Fechar (Esc)">✕</button>
                 </div>
+            </div>
+            <div class="drill-filtro">
+                <input id="drill-busca" type="search" placeholder="🔍 Filtrar produto, loja, laboratório…" aria-label="Filtrar linhas do detalhe" autocomplete="off">
+                <span id="drill-contagem" class="rec-legenda"></span>
             </div>
             <div id="drill-body" class="drill-body"></div>
         </div>

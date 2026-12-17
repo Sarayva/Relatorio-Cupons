@@ -6,6 +6,17 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.12.0] - 2026-12-17
+
+### Adicionado
+- Painel lateral com busca: o campo fixo abaixo do título filtra as
+  linhas por produto, laboratório, loja ou qualquer coluna (sem
+  diferenciar acento nem maiúsculas) e mostra "X de Y linhas".
+
+### Alterado
+- Painel lateral: os nomes das colunas ficam travados no topo ao rolar
+  listas longas.
+
 ## [1.11.2] - 2026-12-17
 
 ### Corrigido
