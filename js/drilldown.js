@@ -133,6 +133,14 @@ function fecharDetalhe() {
 const fmtDataBR = d => d ? d.toLocaleDateString('pt-BR') : '—';
 const fmtInt = n => Number(n || 0).toLocaleString('pt-BR');
 
+// Nome do produto com "(N un.)": a quantidade fica colada na última palavra
+// do nome (espaços não separáveis), para nunca quebrar no meio nem sobrar
+// sozinha numa linha
+function nomeComQuantidade(p) {
+    if (p.qtd === null) return escapeHtml(p.nome);
+    return `${escapeHtml(p.nome)}&nbsp;<span class="rec-sub">(${fmtInt(p.qtd)}&nbsp;un.)</span>`;
+}
+
 // Uma linha por cupom (loja + nº do cupom), com os produtos do cupom dentro
 function montarVisaoCupons(itens) {
     const cupons = {};
@@ -154,7 +162,7 @@ function montarVisaoCupons(itens) {
             ${variasLojas ? `<td>${escapeHtml(cp.loja)}</td>` : ''}
             <td>${escapeHtml(cp.vend)}</td>
             <td>${cp.produtos.length
-                ? cp.produtos.map(p => `${escapeHtml(p.nome)}${p.qtd !== null ? ` <span class="rec-sub">(${fmtInt(p.qtd)} un.)</span>` : ''}`).join('<br>')
+                ? cp.produtos.map(nomeComQuantidade).join('<br>')
                 : '<span class="rec-sub">Planilha sem coluna de produto</span>'}</td>
         </tr>
     `).join('');
