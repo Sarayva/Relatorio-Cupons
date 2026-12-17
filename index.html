@@ -831,6 +831,55 @@
             margin-bottom: 1rem;
         }
 
+        /* Botões de baixar/copiar o card (js/baixar-card.js) */
+        .chart-header-acoes {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card-acoes {
+            margin-left: auto;
+            display: flex;
+            gap: 0.25rem;
+            flex-shrink: 0;
+            opacity: 0.45;
+            transition: opacity 0.2s ease;
+        }
+
+        .chart-card:hover .card-acoes,
+        .card-acoes:focus-within {
+            opacity: 1;
+        }
+
+        @media (hover: none) {
+            .card-acoes { opacity: 1; }
+        }
+
+        .btn-card {
+            display: grid;
+            place-items: center;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            background: none;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+        }
+
+        .btn-card:hover {
+            color: var(--text-main);
+            border-color: var(--border);
+            background: rgba(127, 127, 127, 0.1);
+        }
+
+        .btn-card.ok {
+            color: var(--color-green);
+        }
+
         .canvas-wrapper {
             position: relative;
             height: 22rem;
@@ -1957,6 +2006,7 @@
     <script src="js/export.js"></script>
     <script src="js/alteracoes.js"></script>
     <script src="js/drilldown.js"></script>
+    <script src="js/baixar-card.js"></script>
     <script src="js/app.js"></script>
 </body>
 

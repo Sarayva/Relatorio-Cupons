@@ -250,6 +250,30 @@ function parseStrToNum(val) {
 
 const fmtBL = Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
+// Quebra um rótulo longo em até maxLinhas linhas (o Chart.js desenha um array como
+// várias linhas), cortando nas palavras; só o que não couber nem assim ganha "…"
+function quebrarRotulo(texto, porLinha = 24, maxLinhas = 2) {
+    const linhas = [];
+    let atual = '';
+    for (const palavra of String(texto).trim().split(/\s+/)) {
+        const p = palavra.length > porLinha ? palavra.slice(0, porLinha) : palavra;
+        const tentativa = atual ? `${atual} ${p}` : p;
+        if (tentativa.length <= porLinha) {
+            atual = tentativa;
+        } else {
+            linhas.push(atual);
+            atual = p;
+        }
+    }
+    if (atual) linhas.push(atual);
+    if (linhas.length <= maxLinhas) return linhas.length === 1 ? linhas[0] : linhas;
+
+    const cabe = linhas.slice(0, maxLinhas);
+    const ultima = cabe[maxLinhas - 1];
+    cabe[maxLinhas - 1] = (ultima.length >= porLinha ? ultima.slice(0, porLinha - 1) : ultima) + '…';
+    return cabe;
+}
+
 function drawBarChart(ctxId, labels, data, colors, isHorizontal = true, labelOpt = {}) {
     if (chartsObj[ctxId]) chartsObj[ctxId].destroy();
 
@@ -549,6 +573,7 @@ function calcularDashboard(records) {
         const maxStr = fmtDate(maxDate);
         periodoTexto = (minStr === maxStr) ? minStr : `${minStr} a ${maxStr}`;
     }
+    PERIODO_TEXTO = periodoTexto === 'Não especificado' ? '' : periodoTexto;
 
     document.getElementById('kpi-cupons').innerText = gCupons.size.toLocaleString('pt-BR');
     document.getElementById('kpi-lojas-vend').innerText = `${gLojas.size} / ${gVend.size}`;
@@ -600,11 +625,11 @@ function calcularDashboard(records) {
 
     drawBarChart('chartVend', top8Vend.map(v => semCodigo(v.nome)), top8Vend.map(v => v.q), '#378ADD');
 
-    drawBarChart('chartCat', top6Cats.map(c => rotuloCategoria(c.nome).substring(0, 26)), top6Cats.map(c => c.q), '#0078d4');
+    drawBarChart('chartCat', top6Cats.map(c => quebrarRotulo(rotuloCategoria(c.nome))), top6Cats.map(c => c.q), '#0078d4');
 
     drawBarChart('chartLinhas', arrLinha.map(l => l.nome), arrLinha.map(l => l.q), arrLinha.map(l => getCorLinha(l.nome)));
 
-    drawBarChart('chartProdutos', top8Prod.map(p => p.nome.substring(0, 28)), top8Prod.map(p => p.cupons), '#0078d4');
+    drawBarChart('chartProdutos', top8Prod.map(p => quebrarRotulo(p.nome, 26)), top8Prod.map(p => p.cupons), '#0078d4');
 
     const diaData = ordemDias.map(d => {
         let obj = pDia[d];
@@ -934,6 +959,8 @@ function lojasForaDoPadrao(arrLojas, totCupons, nLojas) {
 
 // Texto simples do resumo para o "Copiar Resumo" (montado junto com o HTML)
 let RESUMO_TEXTO = '';
+// Período dos dados na tela ("07/12/2026 a 12/12/2026"); usado no rodapé das imagens dos cards
+let PERIODO_TEXTO = '';
 
 // Loja com 3× a média ou mais é prioridade alta; entre 1,5× e 3×, atenção
 const PADRAO_MULTIPLO_ALTO = 3;

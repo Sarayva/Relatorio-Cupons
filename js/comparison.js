@@ -802,7 +802,7 @@ function renderComparativoDashboard(compMultiRes) {
 
     // Gráfico Categorias
     const top10Cat = compMultiRes.categorias.slice(0, 10);
-    const catLabels = top10Cat.map(c => rotuloCategoria(c.cat).substring(0, 24));
+    const catLabels = top10Cat.map(c => quebrarRotulo(rotuloCategoria(c.cat)));
     const catValuesMap = {};
     semanas.forEach(s => {
         catValuesMap[s] = top10Cat.map(c => c.porSemana[s] || 0);
