@@ -6,6 +6,18 @@ e o versionamento segue [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 A versão exibida na aplicação fica em `js/version.js`.
 
+## [1.11.0] - 2026-12-17
+
+### Adicionado
+- Botões de baixar (PNG) e copiar imagem em cada card de gráfico. A imagem
+  leva título, gráfico e rodapé com o período e o filtro de tabela, nas
+  cores do tema, em alta resolução (3×).
+
+### Corrigido
+- Nomes longos de categorias e produtos não são mais cortados nos
+  gráficos: quebram em até duas linhas (Top Categorias, Top Produtos e
+  Top Categorias do Comparativo).
+
 ## [1.10.1] - 2026-12-16
 
 ### Corrigido
