@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initFileInputs();
     initDragAndDrop();
     initCopySummary();
+    initBaixarCards();
     initListaTabelas();
     initDrilldown();
     initTabelasDesconto();

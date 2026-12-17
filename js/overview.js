@@ -549,6 +549,7 @@ function calcularDashboard(records) {
         const maxStr = fmtDate(maxDate);
         periodoTexto = (minStr === maxStr) ? minStr : `${minStr} a ${maxStr}`;
     }
+    PERIODO_TEXTO = periodoTexto === 'Não especificado' ? '' : periodoTexto;
 
     document.getElementById('kpi-cupons').innerText = gCupons.size.toLocaleString('pt-BR');
     document.getElementById('kpi-lojas-vend').innerText = `${gLojas.size} / ${gVend.size}`;
@@ -934,6 +935,8 @@ function lojasForaDoPadrao(arrLojas, totCupons, nLojas) {
 
 // Texto simples do resumo para o "Copiar Resumo" (montado junto com o HTML)
 let RESUMO_TEXTO = '';
+// Período dos dados na tela ("07/12/2026 a 12/12/2026"); usado no rodapé das imagens dos cards
+let PERIODO_TEXTO = '';
 
 // Loja com 3× a média ou mais é prioridade alta; entre 1,5× e 3×, atenção
 const PADRAO_MULTIPLO_ALTO = 3;
