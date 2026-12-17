@@ -168,7 +168,7 @@ function montarVisaoCupons(itens) {
     `).join('');
 
     return {
-        resumo: `${fmtInt(lista.length)} cupom(ns)` + (totalUnid ? ` · ${fmtInt(totalUnid)} unidade(s)` : ''),
+        resumo: plural(lista.length, 'cupom', 'cupons') + (totalUnid ? ` · ${plural(totalUnid, 'unidade', 'unidades')}` : ''),
         thead: `<tr><th>Cupom</th><th>Data</th>${variasLojas ? '<th>Loja</th>' : ''}<th>Vendedor</th><th>Produtos (unidades)</th></tr>`,
         tbody: tbody || semDados(variasLojas ? 5 : 4)
     };
@@ -202,7 +202,7 @@ function montarVisaoProdutos(itens, atributosLinha = null) {
 
     return {
         resumo: lista.length
-            ? `${fmtInt(lista.length)} produto(s) em ${fmtInt(totalCupons)} cupom(ns)`
+            ? `${plural(lista.length, 'produto', 'produtos')} em ${plural(totalCupons, 'cupom', 'cupons')}`
             : 'Esta planilha não tem coluna de produto.',
         thead: '<tr><th>Produto</th><th>Linha</th><th>Cupons</th><th>Unidades</th><th>Lojas</th></tr>',
         tbody: tbody || semDados(5)
