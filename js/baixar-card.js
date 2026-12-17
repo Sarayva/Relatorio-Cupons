@@ -150,7 +150,7 @@ function pngDoCard(card) {
     });
 }
 
-// "⚠ Top Lojas com Cupons (Menos = Melhor)" -> "top-lojas-com-cupons-menos-melhor"
+// "⚠ Top Lojas com Cupons" -> "top-lojas-com-cupons"
 function slugArquivo(texto) {
     return texto.normalize('NFD').replace(/[̀-ͯ]/g, '')
         .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
