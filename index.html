@@ -1528,6 +1528,17 @@
             color: var(--text-main);
             margin: 1.25rem 0 0.25rem;
         }
+
+        /* Nomes das colunas grudados no topo ao rolar (a linha de baixo vira sombra,
+           porque a borda some com border-collapse) */
+        .drill-body thead th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            background: var(--card-bg);
+            border-bottom: none;
+            box-shadow: inset 0 -1px 0 var(--border);
+        }
     </style>
 </head>
 
