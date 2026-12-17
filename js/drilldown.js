@@ -114,15 +114,45 @@ function renderDetalhe() {
     document.getElementById('drill-title').innerText = titulo;
     document.getElementById('drill-sub').innerText = resumo || '';
     document.getElementById('drill-body').innerHTML = secoes.map(s => `
-        ${s.titulo ? `<h4 class="drill-secao">${escapeHtml(s.titulo)}</h4>` : ''}
-        <table class="comp-table rec-table">
-            <thead>${s.thead}</thead>
-            <tbody>${s.tbody}</tbody>
-        </table>
+        <div class="drill-bloco">
+            ${s.titulo ? `<h4 class="drill-secao">${escapeHtml(s.titulo)}</h4>` : ''}
+            <table class="comp-table rec-table">
+                <thead>${s.thead}</thead>
+                <tbody>${s.tbody}</tbody>
+            </table>
+        </div>
     `).join('');
+    // Cada tela começa sem filtro
+    document.getElementById('drill-busca').value = '';
+    filtrarDetalhe();
     document.getElementById('drill-body').scrollTop = tela.scroll || 0;
     document.getElementById('drill-modal').classList.remove('hidden');
     document.body.classList.add('painel-aberto');
+}
+
+// Sem acento e em minúsculas, para "genom" achar "GENOM S.A" e "getulio" achar "GETÚLIO"
+const normalizarBusca = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Esconde as linhas do detalhe que não têm o texto digitado em nenhuma coluna;
+// uma seção sem nenhuma linha que combine some inteira
+function filtrarDetalhe() {
+    const termo = normalizarBusca(document.getElementById('drill-busca').value.trim());
+    let total = 0, visiveis = 0;
+    document.querySelectorAll('#drill-body .drill-bloco').forEach(bloco => {
+        let noBloco = 0;
+        bloco.querySelectorAll('tbody tr').forEach(tr => {
+            if (tr.querySelector('td[colspan]') && tr.children.length === 1) return; // "Sem registros."
+            total++;
+            const mostra = !termo || normalizarBusca(tr.textContent).includes(termo);
+            tr.classList.toggle('filtro-oculta', !mostra);
+            if (mostra) { visiveis++; noBloco++; }
+        });
+        bloco.classList.toggle('filtro-oculta', !!termo && noBloco === 0);
+    });
+    const cont = document.getElementById('drill-contagem');
+    cont.innerText = !termo ? '' : visiveis
+        ? `${fmtInt(visiveis)} de ${fmtInt(total)} ${total === 1 ? 'linha' : 'linhas'}`
+        : 'Nada encontrado';
 }
 
 function fecharDetalhe() {
@@ -307,6 +337,10 @@ function initDrilldown() {
     if (!modal) return;
     document.getElementById('drill-close').addEventListener('click', fecharDetalhe);
     document.getElementById('drill-voltar')?.addEventListener('click', voltarDetalhe);
+    document.getElementById('drill-busca').addEventListener('input', () => {
+        filtrarDetalhe();
+        document.getElementById('drill-body').scrollTop = 0;
+    });
     document.getElementById('drill-body').addEventListener('click', e => {
         const tr = e.target.closest('tr[data-acao]');
         const tela = PILHA_DETALHE[PILHA_DETALHE.length - 1];
@@ -314,7 +348,18 @@ function initDrilldown() {
         const proxima = abrir && abrir();
         if (proxima) mostrarDetalhe(proxima, { empilhar: true });
     });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharDetalhe(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        // Com texto na busca, o primeiro Esc só limpa o filtro
+        const busca = document.getElementById('drill-busca');
+        if (e.target === busca && busca.value) {
+            e.preventDefault();
+            busca.value = '';
+            filtrarDetalhe();
+            return;
+        }
+        fecharDetalhe();
+    });
 }
 
 // ==========================================
